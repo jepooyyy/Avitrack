@@ -21,12 +21,13 @@ from django.views.decorators.http import require_http_methods
 from apps.users.models import UserActivity
 from django.views.generic import ListView
 
-from .forms import ImageUploadForm, ProcessingResultReviewForm, ProcessingResultOverrideForm, CensusAllocationForm
+from .forms import ImageUploadForm, ProcessingResultOverrideForm, ProcessingResultReviewForm, CensusAllocationForm
 from .models import ImageUpload, ProcessingResult, ProcessingBatch, ReviewDecision
 from apps.common.permissions import permission_required
 
 # Import census models for allocation functionality
-from apps.locations.models import Census, CensusYear, CensusMonth, Site
+from apps.locations.models import Census, CensusYear, CensusMonth, Site, CensusObservation
+from apps.fauna.models import Species
 
 logger = logging.getLogger(__name__)
 
@@ -116,28 +117,84 @@ def dashboard(request):
 @permission_required('can_process_images')
 def upload_images(request):
     """
-    CAPTURE Stage: Upload bird images for processing
+    CAPTURE Stage: Upload bird images for processing (supports batch upload)
     """
     if request.method == "POST":
         form = ImageUploadForm(request.POST, request.FILES)
         if form.is_valid():
-            # Save the upload
-            upload = form.save(commit=False)
-            upload.uploaded_by = request.user
-            upload.file_size = request.FILES["image_file"].size
-            upload.original_filename = request.FILES["image_file"].name
-            upload.save()
-
-            messages.success(
-                request,
-                f"✅ Image '{upload.title}' captured successfully! "
-                "It will be processed in the Clarify stage."
-            )
-
-            return redirect("image_processing:dashboard")
-    else:
-        form = ImageUploadForm()
-
+            # Handle batch upload
+            uploaded_files = form.cleaned_data['image_file']
+            title_prefix = form.cleaned_data['title']
+            site_hint = form.cleaned_data['site_hint']
+            
+            if uploaded_files:
+                successful_uploads = []
+                failed_uploads = []
+                
+                for i, file in enumerate(uploaded_files):
+                    try:
+                        # Create title for each file
+                        if len(uploaded_files) == 1:
+                            # Single file - use provided title or filename
+                            title = title_prefix if title_prefix.strip() else file.name.split('.')[0]
+                        else:
+                            # Multiple files - add numbering
+                            title = f"{title_prefix} - {i+1}" if title_prefix.strip() else f"{file.name.split('.')[0]} - {i+1}"
+                        
+                        # Create ImageUpload instance
+                        upload = ImageUpload.objects.create(
+                            title=title,
+                            image_file=file,
+                            site_hint=site_hint,
+                            uploaded_by=request.user,
+                            file_size=file.size,
+                            original_filename=file.name
+                        )
+                        
+                        successful_uploads.append(upload.title)
+                        
+                    except Exception as e:
+                        failed_uploads.append({
+                            'filename': file.name,
+                            'error': str(e)
+                        })
+                
+                # Create success/error messages
+                if successful_uploads:
+                    if len(successful_uploads) == 1:
+                        messages.success(
+                            request,
+                            f"✅ Image '{successful_uploads[0]}' captured successfully! "
+                            "It will be processed in the Clarify stage."
+                        )
+                    else:
+                        messages.success(
+                            request,
+                            f"✅ {len(successful_uploads)} images captured successfully! "
+                            "They will be processed in the Clarify stage."
+                        )
+                
+                if failed_uploads:
+                    for failed in failed_uploads:
+                        messages.error(
+                            request,
+                            f"❌ Failed to upload '{failed['filename']}': {failed['error']}"
+                        )
+                
+                # Redirect if we have any successful uploads
+                if successful_uploads:
+                    return redirect("image_processing:dashboard")
+            else:
+                messages.error(request, "❌ No files selected for upload.")
+        else:
+            # Form validation errors
+            for field, errors in form.errors.items():
+                for error in errors:
+                    messages.error(request, f"❌ {field}: {error}")
+    
+    # For GET requests, show the form
+    form = ImageUploadForm()
+    
     context = {
         "title": "Capture Images",
         "form": form,
@@ -227,12 +284,12 @@ def start_processing(request, image_id):
                 "success": True,
                 "result_id": str(result.id),
                 "message": f"Processing completed for '{image.title}'",
-                "redirect_url": reverse("image_processing:review")
+                "redirect_url": reverse("image_processing:process")  # Stay on process page
             })
         else:
-            # Force redirect to review page with cache-busting parameter
-            review_url = reverse("image_processing:review")
-            return redirect(f"{review_url}?t={int(timezone.now().timestamp())}")
+            # Stay on process page for batch processing
+            process_url = reverse("image_processing:process")
+            return redirect(f"{process_url}?t={int(timezone.now().timestamp())}")
 
     except Exception as e:
         logger.error(f"Processing failed for image {image_id}: {e}")
@@ -490,8 +547,10 @@ def image_with_bbox(request, result_id):
 def review_results(request):
     """
     REFLECT Stage: Review AI processing results and make decisions
-    Enhanced with better data fetching and cache management
+    Enhanced with pagination and better data fetching
     """
+    from django.core.paginator import Paginator
+    
     # Get results that need review
     # For admin users, show all pending results; for regular users, show only their own
     if request.user.role in ['SUPERADMIN', 'ADMIN']:
@@ -504,8 +563,10 @@ def review_results(request):
             review_decision=ReviewDecision.PENDING
         ).select_related('image_upload', 'reviewed_by').order_by("-created_at")  # Most recent first
 
-    # Ensure we have fresh data by forcing a database query
-    pending_results = list(pending_results)  # Force evaluation of queryset
+    # Add pagination - 6 results per page (2 rows of 3 cards each)
+    paginator = Paginator(pending_results, 6)
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
 
     if request.method == "POST":
         result_id = request.POST.get("result_id")
@@ -533,13 +594,36 @@ def review_results(request):
                         reason=override_form.cleaned_data["override_reason"]
                     )
                     messages.success(request, f"🔄 Overrode '{result.image_upload.title}'")
+                else:
+                    # Form validation failed
+                    for field, errors in override_form.errors.items():
+                        for error in errors:
+                            messages.error(request, f"❌ {field}: {error}")
+
+            elif action == "delete":
+                # Handle delete action
+                image_title = result.image_upload.title
+                result.image_upload.delete()  # This will cascade delete the ProcessingResult
+                messages.success(request, f"🗑️ Deleted '{image_title}'")
 
             return redirect("image_processing:review")
 
+    # Create override form for the modal
+    override_form = ProcessingResultOverrideForm()
+
+    # Convert confidence scores to percentages for display
+    for result in page_obj:
+        result.confidence_score_display = float(result.confidence_score) * 100
+        if result.all_detections:
+            for detection in result.all_detections:
+                detection['confidence_display'] = float(detection['confidence']) * 100
+
     context = {
         "title": "Reflect on Results",
-        "pending_results": pending_results,
+        "pending_results": page_obj,
+        "page_obj": page_obj,
         "stage": "reflect",
+        "override_form": override_form,
     }
 
     response = render(request, "image_processing/review.html", context)
@@ -593,6 +677,13 @@ def review_history(request):
             review_decision__in=['APPROVED', 'REJECTED', 'OVERRIDDEN']
         ).select_related('image_upload', 'reviewed_by').order_by("-reviewed_at")
 
+    # Convert confidence scores to percentages for display
+    for result in reviewed_results:
+        result.confidence_score_display = float(result.confidence_score) * 100
+        if result.all_detections:
+            for detection in result.all_detections:
+                detection['confidence_display'] = float(detection['confidence']) * 100
+
     context = {
         "title": "Review History",
         "reviewed_results": reviewed_results,
@@ -600,6 +691,46 @@ def review_history(request):
     }
     
     return render(request, "image_processing/review_history.html", context)
+
+
+@login_required
+def delete_image_upload(request, image_id):
+    """
+    Delete an image upload entirely (remove from system)
+    """
+    if request.method != "POST":
+        return JsonResponse({'error': 'Only POST requests allowed'}, status=405)
+    
+    image_upload = get_object_or_404(ImageUpload, id=image_id)
+    
+    # Check permissions
+    if request.user.role not in ['SUPERADMIN', 'ADMIN'] and image_upload.uploaded_by != request.user:
+        messages.error(request, "❌ You don't have permission to delete this image.")
+        return redirect("image_processing:process")
+    
+    try:
+        image_title = image_upload.title
+        
+        # Delete associated processing result if it exists
+        if hasattr(image_upload, 'processing_result'):
+            image_upload.processing_result.delete()
+        
+        # Delete the image upload
+        image_upload.delete()
+        
+        messages.success(
+            request,
+            f"✅ Successfully deleted '{image_title}' and all associated data."
+        )
+        
+    except Exception as e:
+        logger.error(f"Failed to delete image upload {image_id}: {e}")
+        messages.error(
+            request,
+            f"❌ Failed to delete image: {str(e)}"
+        )
+    
+    return redirect("image_processing:process")
 
 
 @login_required
@@ -612,10 +743,15 @@ def delete_result(request, result_id):
     
     result = get_object_or_404(ProcessingResult, id=result_id)
     
+    # Determine which page to redirect back to based on the URL pattern
+    redirect_page = "image_processing:review"  # Default to review page
+    if request.path.startswith('/image-processing/allocate/'):
+        redirect_page = "image_processing:allocate"
+    
     # Check permissions
     if request.user.role not in ['SUPERADMIN', 'ADMIN'] and result.image_upload.uploaded_by != request.user:
         messages.error(request, "❌ You don't have permission to delete this result.")
-        return redirect("image_processing:allocate")
+        return redirect(redirect_page)
     
     try:
         # If result is allocated, delete associated census data first
@@ -634,6 +770,10 @@ def delete_result(request, result_id):
         image_title = result.image_upload.title
         result.image_upload.delete()
         
+        # Force database commit to ensure deletion is persisted
+        from django.db import transaction
+        transaction.commit()
+        
         messages.success(
             request,
             f"✅ Successfully deleted '{image_title}' and all associated data."
@@ -646,7 +786,13 @@ def delete_result(request, result_id):
             f"❌ Failed to delete result: {str(e)}"
         )
     
-    return redirect("image_processing:allocate")
+    # Add cache-busting parameter to ensure fresh page load
+    from django.utils import timezone
+    from django.http import HttpResponseRedirect
+    from django.urls import reverse
+    
+    redirect_url = f"{reverse(redirect_page)}?t={int(timezone.now().timestamp())}&deleted=true"
+    return HttpResponseRedirect(redirect_url)
 
 
 @login_required
@@ -726,6 +872,13 @@ def allocate_results(request):
 
     if request.method == "POST":
         print("DEBUG: Allocation POST request received")
+        
+        # Check for batch allocation
+        result_ids = request.POST.getlist("result_ids")
+        if result_ids:
+            return handle_batch_allocation(request, result_ids)
+        
+        # Handle single allocation
         result_id = request.POST.get("result_id")
         site_id = request.POST.get("site_id")
         year = request.POST.get("year")
@@ -1013,6 +1166,13 @@ def allocate_results(request):
     # Get current year for default selection
     current_year = timezone.now().year
 
+    # Convert confidence scores to percentages for display
+    for result in ready_results:
+        result.confidence_score_display = float(result.confidence_score) * 100
+        if result.all_detections:
+            for detection in result.all_detections:
+                detection['confidence_display'] = float(detection['confidence']) * 100
+
     context = {
         "title": "Engage with Census",
         "ready_results": ready_results,
@@ -1024,6 +1184,203 @@ def allocate_results(request):
     }
 
     return render(request, "image_processing/allocate.html", context)
+
+
+def handle_batch_allocation(request, result_ids):
+    """Handle batch allocation of multiple results"""
+    site_id = request.POST.get("site_id")
+    year = request.POST.get("year")
+    month = request.POST.get("month")
+    observation_date = request.POST.get("observation_date")
+
+    if not all([site_id, year, month, observation_date]):
+        messages.error(request, "❌ All fields are required for batch allocation.")
+        return redirect("image_processing:allocate")
+
+    try:
+        site = get_object_or_404(Site, id=site_id)
+        year = int(year)
+        month = int(month)
+        
+        # Get or create census year and month
+        census_year, _ = CensusYear.objects.get_or_create(year=year, site=site)
+        census_month, _ = CensusMonth.objects.get_or_create(
+            census_year=census_year, 
+            month=month
+        )
+        
+        # Get or create census record
+        census, _ = Census.objects.get_or_create(
+            census_month=census_month,
+            census_date=observation_date,
+            defaults={'notes': f"Batch allocation from image processing - {len(result_ids)} results"}
+        )
+
+        allocated_count = 0
+        failed_results = []
+        
+        for result_id in result_ids:
+            try:
+                result = ProcessingResult.objects.get(
+                    id=result_id,
+                    review_decision__in=['APPROVED', 'OVERRIDDEN']
+                )
+                
+                # Check if already allocated
+                if result.image_upload.upload_status == 'ENGAGED':
+                    failed_results.append(f"{result.image_upload.title} (already allocated)")
+                    continue
+                
+                # Process species allocation (same logic as single allocation)
+                species_counts = {}
+                
+                # Check if all_detections exists and has data (new multi-species format)
+                if result.all_detections and len(result.all_detections) > 0:
+                    # Process each detection in all_detections
+                    for detection in result.all_detections:
+                        species_name = detection.get("species", detection.get('class', 'UNKNOWN'))
+                        count = 1  # Each detection represents one bird
+                        
+                        if species_name != 'UNKNOWN':
+                            # Accumulate counts per species
+                            if species_name not in species_counts:
+                                species_counts[species_name] = 0
+                            species_counts[species_name] += count
+                else:
+                    # Fallback to single-species logic for backward compatibility
+                    primary_species = result.detected_species if result.detected_species != "UNKNOWN" else None
+                    if primary_species:
+                        species_counts[primary_species] = result.final_count
+                
+                # Create census observations for each species (using same logic as single allocation)
+                for species_name, count in species_counts.items():
+                    try:
+                        # Find species in database using the same flexible matching as single allocation
+                        try:
+                            species = Species.objects.get(
+                                models.Q(name__icontains=species_name) |
+                                models.Q(scientific_name__icontains=species_name) |
+                                models.Q(name__iexact=species_name) |
+                                models.Q(scientific_name__iexact=species_name)
+                            )
+                            validated_species_name = species.name
+                        except Species.DoesNotExist:
+                            # Try more flexible matching for common names
+                            try:
+                                if "chinese egret" in species_name.lower():
+                                    species = Species.objects.filter(name__icontains="CHINESE").filter(name__icontains="EGRET").first()
+                                    if not species:
+                                        species = Species.objects.filter(name__icontains="CHINESE").first()
+                                elif "little egret" in species_name.lower():
+                                    species = Species.objects.filter(name__icontains="LITTLE EGRET").first()
+                                elif "great egret" in species_name.lower():
+                                    species = Species.objects.filter(name__icontains="GREAT EGRET").first()
+                                elif "intermediate egret" in species_name.lower():
+                                    species = Species.objects.filter(name__icontains="INTERMEDIATE EGRET").first()
+                                elif "cattle egret" in species_name.lower():
+                                    species = Species.objects.filter(name__icontains="CATTLE EGRET").first()
+                                else:
+                                    raise Species.DoesNotExist
+                                
+                                if species:
+                                    validated_species_name = species.name
+                                else:
+                                    raise Species.DoesNotExist
+                            except Species.DoesNotExist:
+                                print(f"ERROR: Species '{species_name}' not found in database")
+                                failed_results.append(f"{result.image_upload.title} (species '{species_name}' not found)")
+                                continue
+                        except Species.MultipleObjectsReturned:
+                            species = Species.objects.filter(
+                                models.Q(name__icontains=species_name) |
+                                models.Q(scientific_name__icontains=species_name) |
+                                models.Q(name__iexact=species_name) |
+                                models.Q(scientific_name__iexact=species_name)
+                            ).first()
+                            validated_species_name = species.name if species else species_name
+                        
+                        # Create CensusObservation using the same format as single allocation
+                        observation, obs_created = CensusObservation.objects.get_or_create(
+                            census=census,
+                            species_name=validated_species_name,
+                            defaults={
+                                'count': count,
+                                'family': 'Ardeidae',  # Heron/egret family
+                            }
+                        )
+                        
+                        if not obs_created:
+                            # Update existing observation count
+                            observation.count += count
+                            observation.save()
+                        
+                    except Exception as e:
+                        print(f"Error creating census observation for {species_name}: {e}")
+                        failed_results.append(f"{result.image_upload.title} (error: {str(e)})")
+                
+                # Update processing result status
+                result.allocate_to_census(site=site, census=census, allocated_by=request.user)
+                allocated_count += 1
+                
+            except ProcessingResult.DoesNotExist:
+                failed_results.append(f"Result {result_id} (not found)")
+            except Exception as e:
+                failed_results.append(f"Result {result_id} (error: {str(e)})")
+        
+        # Create success message
+        if allocated_count > 0:
+            messages.success(
+                request,
+                f"✅ Successfully batch allocated {allocated_count} result(s) to {site.name} - {year} {census_month.get_month_display()}"
+            )
+        
+        if failed_results:
+            messages.warning(
+                request,
+                f"⚠️ {len(failed_results)} result(s) could not be allocated: {', '.join(failed_results)}"
+            )
+        
+        return redirect("image_processing:allocate")
+        
+    except Exception as e:
+        messages.error(request, f"❌ Batch allocation failed: {str(e)}")
+        return redirect("image_processing:allocate")
+
+
+@login_required
+def get_result_data(request, result_id):
+    """API endpoint to get result data for allocation form"""
+    try:
+        result = ProcessingResult.objects.get(
+            id=result_id,
+            review_decision__in=['APPROVED', 'OVERRIDDEN']
+        )
+        
+        # Convert confidence score to percentage
+        confidence_score_display = float(result.confidence_score) * 100
+        
+        data = {
+            'id': str(result.id),
+            'title': result.image_upload.title,
+            'site_hint': result.image_upload.site_hint or '',
+            'final_species_display': result.final_species_display,
+            'final_count': result.final_count,
+            'confidence_score_display': confidence_score_display,
+            'review_decision': result.review_decision,
+            'review_notes': result.review_notes or '',
+            'override_reason': result.override_reason or '',
+            'reviewed_by': result.reviewed_by.get_full_name() or result.reviewed_by.username,
+            'reviewed_at': result.reviewed_at.strftime('%b %d, %Y %I:%M %p'),
+            'image_url': result.image_upload.image_file.url if result.image_upload.image_file else None,
+            'bbox_url': reverse('image_processing:image_with_bbox', args=[result.id])
+        }
+        
+        return JsonResponse(data)
+        
+    except ProcessingResult.DoesNotExist:
+        return JsonResponse({'error': 'Result not found'}, status=404)
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)
 
 
 @login_required
@@ -1087,6 +1444,11 @@ class ImageListView(LoginRequiredMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["current_stage"] = self.request.GET.get("stage", "all")
+        
+        # Convert confidence scores to percentages for display
+        for image in context['images']:
+            if hasattr(image, 'processing_result') and image.processing_result:
+                image.processing_result.confidence_score_display = float(image.processing_result.confidence_score) * 100
         if self.request.user.role in ['SUPERADMIN', 'ADMIN']:
             context["stage_counts"] = {
                 "all": ImageUpload.objects.all().count(),
