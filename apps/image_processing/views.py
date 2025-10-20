@@ -1166,8 +1166,13 @@ def allocate_results(request):
     # Get current year for default selection
     current_year = timezone.now().year
 
+    # Add pagination for allocation results
+    paginator = Paginator(ready_results, 6)  # 6 results per page
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
+
     # Convert confidence scores to percentages for display
-    for result in ready_results:
+    for result in page_obj:
         result.confidence_score_display = float(result.confidence_score) * 100
         if result.all_detections:
             for detection in result.all_detections:
@@ -1175,7 +1180,8 @@ def allocate_results(request):
 
     context = {
         "title": "Engage with Census",
-        "ready_results": ready_results,
+        "ready_results": page_obj,  # Pass page_obj instead of ready_results
+        "page_obj": page_obj,  # Also pass page_obj explicitly for pagination controls
         "available_sites": available_sites,
         "all_years": all_years_list,
         "all_months": all_months_list,
