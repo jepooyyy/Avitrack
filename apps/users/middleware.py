@@ -28,7 +28,7 @@ class RoleRestrictionMiddleware:
                     "/reports/",
                     "/analytics/",
                     "/image-processing/",
-                    "/weather/",
+                    # "/weather/",  # Allow SUPERADMIN to access weather dashboard
                 ]
 
                 if any(current_path.startswith(url) for url in restricted_urls):

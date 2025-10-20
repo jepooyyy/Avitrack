@@ -61,7 +61,7 @@ def has_permission(user, permission_name):
     if not user.is_authenticated:
         return False
     
-    # SUPERADMIN always has all permissions
+    # SUPERADMIN always has all permissions - check this FIRST
     if user.role == User.Role.SUPERADMIN:
         return True
     
@@ -69,7 +69,7 @@ def has_permission(user, permission_name):
     return effective_permissions.get(permission_name, False)
 
 
-def permission_required(permission_name, redirect_url='home', message=None, show_403_page=True):
+def permission_required(permission_name, redirect_url=None, message=None, show_403_page=True):
     """
     Decorator to require a specific permission
     """
@@ -109,7 +109,9 @@ def permission_required(permission_name, redirect_url='home', message=None, show
                 else:
                     # Use simple redirect with message (original behavior)
                     messages.error(request, error_message)
-                    return redirect(redirect_url)
+                    # Use default redirect if none specified
+                    default_redirect = redirect_url or 'home'
+                    return redirect(default_redirect)
             
             return view_func(request, *args, **kwargs)
         return wrapper
