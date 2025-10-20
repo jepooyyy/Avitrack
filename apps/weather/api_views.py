@@ -278,11 +278,11 @@ def best_days(request):
 
             score = optimizer.calculate_field_work_score(
                 {
-                    "temperature": item.get("temperature"),
-                    "humidity": item.get("humidity"),
-                    "wind_speed": item.get("wind_speed"),
-                    "precipitation": item.get("precipitation"),
-                    "visibility": item.get("visibility"),
+                    "temperature": item.get("temperature") or 20.0,
+                    "humidity": item.get("humidity") or 60,
+                    "wind_speed": item.get("wind_speed") or 10.0,
+                    "precipitation": item.get("precipitation") or 0.0,
+                    "visibility": item.get("visibility") or 10.0,
                 }
             )
 
@@ -295,13 +295,14 @@ def best_days(request):
         results = []
         for date_key, agg in scores_by_date.items():
             cnt = counts_by_date.get(date_key, 1)
-            results.append(
-                {
-                    "date": date_key,
-                    "score_mean": round(agg["sum"] / cnt, 1),
-                    "score_max": agg["max"],
-                }
-            )
+            if cnt > 0:
+                results.append(
+                    {
+                        "date": date_key,
+                        "score_mean": round(agg["sum"] / cnt, 1),
+                        "score_max": agg["max"],
+                    }
+                )
 
         results.sort(key=lambda x: (x["score_mean"], x["score_max"]), reverse=True)
 
@@ -380,37 +381,47 @@ def daily_summary(request):
         result = []
         for date_key, data in daily_summaries.items():
             if data["temperatures"]:  # Only include days with data
-                avg_temp = sum(data["temperatures"]) / len(data["temperatures"])
-                avg_humidity = sum(data["humidities"]) / len(data["humidities"])
-                avg_wind = sum(data["wind_speeds"]) / len(data["wind_speeds"])
-                total_precip = sum(data["precipitations"])
-                avg_visibility = sum(data["visibilities"]) / len(data["visibilities"])
-                avg_score = sum(data["scores"]) / len(data["scores"])
-                max_score = max(data["scores"])
+                # Filter out None values and ensure we have valid data
+                temps = [t for t in data["temperatures"] if t is not None]
+                humids = [h for h in data["humidities"] if h is not None]
+                winds = [w for w in data["wind_speeds"] if w is not None]
+                precips = [p for p in data["precipitations"] if p is not None]
+                visibs = [v for v in data["visibilities"] if v is not None]
+                scores = [s for s in data["scores"] if s is not None]
                 
-                # Most common weather condition
-                weather_counts = {}
-                for condition in data["weather_conditions"]:
-                    weather_counts[condition] = weather_counts.get(condition, 0) + 1
-                dominant_weather = max(weather_counts.items(), key=lambda x: x[1])[0]
-                
-                result.append({
-                    "date": date_key,
-                    "day_name": data["day_name"],
-                    "temperature_avg": round(avg_temp, 1),
-                    "temperature_min": round(min(data["temperatures"]), 1),
-                    "temperature_max": round(max(data["temperatures"]), 1),
-                    "humidity_avg": round(avg_humidity),
-                    "wind_speed_avg": round(avg_wind, 1),
-                    "precipitation_total": round(total_precip, 1),
-                    "visibility_avg": round(avg_visibility, 1),
-                    "weather_condition": dominant_weather,
-                    "field_work_score_avg": round(avg_score, 1),
-                    "field_work_score_max": max_score,
-                    "recommendation": optimizer.get_work_recommendation(int(avg_score)),
-                    "hours_count": len(data["hours"]),
-                    "best_hours": [data["hours"][i] for i, score in enumerate(data["scores"]) if score >= max_score - 5]
-                })
+                if temps and humids and winds and visibs and scores:
+                    avg_temp = sum(temps) / len(temps)
+                    avg_humidity = sum(humids) / len(humids)
+                    avg_wind = sum(winds) / len(winds)
+                    total_precip = sum(precips)
+                    avg_visibility = sum(visibs) / len(visibs)
+                    avg_score = sum(scores) / len(scores)
+                    max_score = max(scores)
+                    
+                    # Most common weather condition
+                    weather_counts = {}
+                    for condition in data["weather_conditions"]:
+                        if condition:
+                            weather_counts[condition] = weather_counts.get(condition, 0) + 1
+                    dominant_weather = max(weather_counts.items(), key=lambda x: x[1])[0] if weather_counts else "UNKNOWN"
+                    
+                    result.append({
+                        "date": date_key,
+                        "day_name": data["day_name"],
+                        "temperature_avg": round(avg_temp, 1),
+                        "temperature_min": round(min(temps), 1),
+                        "temperature_max": round(max(temps), 1),
+                        "humidity_avg": round(avg_humidity),
+                        "wind_speed_avg": round(avg_wind, 1),
+                        "precipitation_total": round(total_precip, 1),
+                        "visibility_avg": round(avg_visibility, 1),
+                        "weather_condition": dominant_weather,
+                        "field_work_score_avg": round(avg_score, 1),
+                        "field_work_score_max": max_score,
+                        "recommendation": optimizer.get_work_recommendation(int(avg_score)),
+                        "hours_count": len(data["hours"]),
+                        "best_hours": [data["hours"][i] for i, score in enumerate(data["scores"]) if score and score >= max_score - 5]
+                    })
 
         # Sort by date
         result.sort(key=lambda x: x["date"])

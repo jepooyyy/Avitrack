@@ -132,23 +132,23 @@ class WeatherAPIService:
             return {}
 
         # For demo purposes, return first data point
-        weather_code = hourly.get("weather_code", [0])[0]
-        rain = hourly.get("rain", [0.0])[0]
-        showers = hourly.get("showers", [0.0])[0]
+        weather_code = hourly.get("weather_code", [0])[0] or 0
+        rain = hourly.get("rain", [0.0])[0] or 0.0
+        showers = hourly.get("showers", [0.0])[0] or 0.0
         total_precipitation = rain + showers
 
         return {
-            "temperature": hourly.get("temperature_2m", [20.0])[0],
-            "humidity": hourly.get("relative_humidity_2m", [60])[0],
-            "wind_speed": hourly.get("wind_speed_10m", [10.0])[0],
-            "wind_direction": self._to_cardinal(hourly.get("wind_direction_10m", [180])[0]),
+            "temperature": (hourly.get("temperature_2m", [20.0])[0] or 20.0),
+            "humidity": (hourly.get("relative_humidity_2m", [60])[0] or 60),
+            "wind_speed": (hourly.get("wind_speed_10m", [10.0])[0] or 10.0),
+            "wind_direction": self._to_cardinal(hourly.get("wind_direction_10m", [180])[0] or 180),
             "precipitation": total_precipitation,
-            "precipitation_probability": hourly.get("precipitation_probability", [0])[0],
-            "pressure": hourly.get("pressure_msl", [1013.0])[0],
+            "precipitation_probability": (hourly.get("precipitation_probability", [0])[0] or 0),
+            "pressure": (hourly.get("pressure_msl", [1013.0])[0] or 1013.0),
             # Open-Meteo visibility is meters → convert to km
-            "visibility": (hourly.get("visibility", [10000])[0] or 0) / 1000,
+            "visibility": ((hourly.get("visibility", [10000])[0] or 10000) / 1000),
             "weather_code": weather_code,
-            "cloud_cover": hourly.get("cloud_cover", [0])[0],
+            "cloud_cover": (hourly.get("cloud_cover", [0])[0] or 0),
             "weather_condition": self._classify_weather_condition_from_code(weather_code),
         }
 
@@ -173,28 +173,28 @@ class WeatherAPIService:
         for i, time_str in enumerate(times):
             # Keep all available hours (up to API provided ~16 days * 24)
 
-            rain = rains[i] if i < len(rains) else 0.0
-            showers_val = showers[i] if i < len(showers) else 0.0
+            rain = (rains[i] if i < len(rains) else 0.0) or 0.0
+            showers_val = (showers[i] if i < len(showers) else 0.0) or 0.0
             total_precipitation = rain + showers_val
             weather_code = weather_codes[i] if i < len(weather_codes) else 0
 
             forecast.append(
                 {
                     "datetime": time_str,
-                    "temperature": temperatures[i] if i < len(temperatures) else 20.0,
-                    "humidity": humidities[i] if i < len(humidities) else 60,
-                    "wind_speed": wind_speeds[i] if i < len(wind_speeds) else 10.0,
+                    "temperature": (temperatures[i] if i < len(temperatures) else 20.0) or 20.0,
+                    "humidity": (humidities[i] if i < len(humidities) else 60) or 60,
+                    "wind_speed": (wind_speeds[i] if i < len(wind_speeds) else 10.0) or 10.0,
                     "wind_direction": self._to_cardinal(
-                        wind_directions[i] if i < len(wind_directions) else 180
+                        (wind_directions[i] if i < len(wind_directions) else 180) or 180
                     ),
                     "precipitation": total_precipitation,
-                    "precipitation_probability": precipitation_probabilities[i] if i < len(precipitation_probabilities) else 0,
+                    "precipitation_probability": (precipitation_probabilities[i] if i < len(precipitation_probabilities) else 0) or 0,
                     "weather_code": weather_code,
-                    "cloud_cover": cloud_covers[i] if i < len(cloud_covers) else 0,
+                    "cloud_cover": (cloud_covers[i] if i < len(cloud_covers) else 0) or 0,
                     "weather_condition": self._classify_weather_condition_from_code(weather_code),
-                    "pressure": pressures[i] if i < len(pressures) else 1013.0,
+                    "pressure": (pressures[i] if i < len(pressures) else 1013.0) or 1013.0,
                     # Convert meters to km
-                    "visibility": (visibilities[i] if i < len(visibilities) else 10000) / 1000,
+                    "visibility": ((visibilities[i] if i < len(visibilities) else 10000) or 10000) / 1000,
                 }
             )
 

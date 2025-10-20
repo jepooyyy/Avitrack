@@ -12,7 +12,6 @@ from .models import FieldWorkSchedule, WeatherAlert, WeatherAPI, WeatherForecast
 from apps.common.permissions import permission_required
 
 
-@login_required
 @permission_required('can_access_weather')
 def dashboard(request):
     """Weather dashboard with forecasts and optimization"""

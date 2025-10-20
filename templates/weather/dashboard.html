@@ -544,7 +544,8 @@
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
-            }
+            },
+            credentials: 'same-origin'
         })
         .then(response => response.json())
         .then(data => {
@@ -584,17 +585,18 @@
                 this.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Loading...';
                 this.disabled = true;
 
-                fetch('{% url "weather:fetch_weather" %}', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        site_id: siteId,
-                        api_source: 'METEO'
-                    }),
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
-                    }
-                })
+        fetch('{% url "weather:fetch_weather" %}', {
+            method: 'POST',
+            body: JSON.stringify({
+                site_id: siteId,
+                api_source: 'METEO'
+            }),
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+            },
+            credentials: 'same-origin'
+        })
                 .then(response => response.json())
                 .then(data => {
                     console.log('Site Weather API Response:', data); // Debug log
@@ -639,7 +641,8 @@
                     headers: {
                         'Content-Type': 'application/json',
                         'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
-                    }
+                    },
+                    credentials: 'same-origin'
                 })
                 .then(res => res.json())
                 .then(data => {
@@ -678,7 +681,8 @@
                     headers: {
                         'Content-Type': 'application/json',
                         'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
-                    }
+                    },
+                    credentials: 'same-origin'
                 })
                 .then(res => res.json())
                 .then(data => {
