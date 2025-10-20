@@ -2,7 +2,312 @@
 
 {% block title %}Allocate to Census - AVICAST{% endblock %}
 
-{% load allocation_filters %}
+{% block extra_css %}
+<style>
+    /* Prevent horizontal scroll and ensure proper width constraints */
+    .container-fluid {
+        overflow-x: hidden !important;
+        max-width: calc(100vw - 280px) !important;
+        width: 100% !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+    }
+    
+    /* Ensure main content respects sidebar boundaries */
+    .main-content {
+        overflow-x: hidden !important;
+        max-width: calc(100vw - 280px) !important;
+        width: calc(100vw - 280px) !important;
+        box-sizing: border-box !important;
+    }
+    
+    /* Consistent image container sizing */
+    .image-container-allocate {
+        width: 100%;
+        height: 300px;
+        background-color: #f8f9fa;
+        border-radius: 0.375rem;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+    }
+    
+    .image-container-allocate img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center;
+        cursor: pointer;
+        transition: transform 0.2s ease;
+    }
+    
+    .image-container-allocate img:hover {
+        transform: scale(1.02);
+    }
+    
+    .image-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.3);
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+        border-radius: 0.375rem;
+    }
+    
+    .image-container-allocate:hover .image-overlay {
+        opacity: 1;
+    }
+    
+    /* Allocation panel styling */
+    .allocation-panel {
+        position: sticky;
+        top: 2rem;
+        max-height: calc(100vh - 4rem);
+        overflow-y: auto;
+    }
+    
+    .allocation-form {
+        background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+        border: 2px solid #dee2e6;
+        border-radius: 0.5rem;
+        padding: 1.5rem;
+    }
+    
+    .allocation-form .form-label {
+        font-weight: 600;
+        color: #495057;
+        margin-bottom: 0.5rem;
+    }
+    
+    .allocation-form .form-select,
+    .allocation-form .form-control {
+        border: 2px solid #ced4da;
+        border-radius: 0.375rem;
+        transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+    }
+    
+    .allocation-form .form-select:focus,
+    .allocation-form .form-control:focus {
+        border-color: #0d6efd;
+        box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+    }
+    
+    /* Card styling improvements */
+    .result-card {
+        border: 1px solid #e9ecef;
+        border-radius: 0.5rem;
+        transition: all 0.2s ease;
+        background: white;
+    }
+    
+    .result-card:hover {
+        box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+        transform: translateY(-2px);
+    }
+    
+    .result-card .card-header {
+        background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+        border-bottom: 2px solid #dee2e6;
+        border-radius: 0.5rem 0.5rem 0 0 !important;
+    }
+    
+    /* Species display improvements */
+    .species-display {
+        background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%);
+        border: 1px solid #bee5eb;
+        border-radius: 0.375rem;
+        padding: 1rem;
+    }
+    
+    .species-display .species-name {
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: #0c5460;
+    }
+    
+    .species-display .species-count {
+        font-size: 0.9rem;
+        color: #0c5460;
+    }
+    
+    /* Button improvements */
+    .btn-allocate {
+        background: linear-gradient(135deg, #198754 0%, #157347 100%);
+        border: none;
+        border-radius: 0.375rem;
+        font-weight: 600;
+        padding: 0.75rem 1.5rem;
+        transition: all 0.2s ease;
+    }
+    
+    .btn-allocate:hover {
+        background: linear-gradient(135deg, #157347 0%, #0f5132 100%);
+        transform: translateY(-1px);
+        box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.15);
+    }
+    
+    .btn-delete {
+        background: linear-gradient(135deg, #dc3545 0%, #b02a37 100%);
+        border: none;
+        border-radius: 0.375rem;
+        font-weight: 600;
+        padding: 0.75rem 1.5rem;
+        transition: all 0.2s ease;
+    }
+    
+    .btn-delete:hover {
+        background: linear-gradient(135deg, #b02a37 0%, #842029 100%);
+        transform: translateY(-1px);
+        box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.15);
+    }
+    
+    /* Responsive adjustments */
+    @media (max-width: 1200px) {
+        .allocation-panel {
+            position: relative;
+            top: auto;
+            max-height: none;
+        }
+    }
+    
+    /* Info cards styling */
+    .info-card {
+        background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+        border: 1px solid #dee2e6;
+        border-radius: 0.5rem;
+        padding: 1rem;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        transition: all 0.2s ease;
+        height: 100%;
+    }
+    
+    .info-card:hover {
+        background: linear-gradient(135deg, #e9ecef 0%, #dee2e6 100%);
+        transform: translateY(-1px);
+        box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.1);
+    }
+    
+    .info-icon {
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.8);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.1rem;
+        flex-shrink: 0;
+    }
+    
+    .info-content {
+        flex: 1;
+        min-width: 0;
+    }
+    
+    .info-label {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #6c757d;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        margin-bottom: 0.25rem;
+    }
+    
+    .info-value {
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: #495057;
+        word-break: break-word;
+    }
+    
+    .confidence-badge {
+        display: inline-block;
+        padding: 0.25rem 0.5rem;
+        border-radius: 0.375rem;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: white;
+        text-align: center;
+        min-width: 3rem;
+    }
+    
+    
+    /* Checkbox styling */
+    .result-checkbox {
+        position: absolute;
+        top: 1rem;
+        right: 1rem;
+        width: 1.25rem;
+        height: 1.25rem;
+        border-radius: 0.25rem;
+        border: 2px solid #6c757d;
+        background: white;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    
+    .result-checkbox:checked {
+        background: #0d6efd;
+        border-color: #0d6efd;
+    }
+    
+    .result-checkbox:checked::after {
+        content: '✓';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        color: white;
+        font-size: 0.75rem;
+        font-weight: bold;
+    }
+    
+    /* Selected result styling */
+    .result-card.selected {
+        border-color: #0d6efd !important;
+        border-width: 2px !important;
+        background: linear-gradient(135deg, #f8f9ff 0%, #e3f2fd 100%);
+    }
+    
+    /* Loading states */
+    .loading {
+        opacity: 0.6;
+        pointer-events: none;
+    }
+    
+    .loading::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 20px;
+        height: 20px;
+        margin: -10px 0 0 -10px;
+        border: 2px solid #f3f3f3;
+        border-top: 2px solid #0d6efd;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+    }
+    
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="container-fluid py-4">
@@ -25,160 +330,219 @@
             <h2 class="mb-2">
                 <i class="fas fa-check-circle text-primary me-2"></i>
                 Allocate to Census
+                {% if ready_results %}
+                    <span class="badge bg-primary ms-2">{{ ready_results|length }}</span>
+                {% endif %}
             </h2>
-            <p class="text-muted">Allocate approved bird identifications to census data and monitoring sites</p>
+            <p class="text-muted">
+                Allocate approved bird identifications to census data and monitoring sites
+                {% if ready_results %}
+                    - {{ ready_results|length }} result{{ ready_results|length|pluralize }} ready for allocation
+                {% endif %}
+            </p>
         </div>
     </div>
 
     {% if ready_results %}
-    <!-- Results Ready for Allocation -->
+    <!-- Batch Selection Controls -->
     <div class="row mb-4">
-        <div class="col-12 mb-3">
-            <div class="d-flex justify-content-between align-items-center">
-                <h5 class="text-primary mb-0">
-                    <i class="fas fa-tasks me-2"></i>Ready for Allocation
-                    <small class="text-muted ms-2">(Most recent first)</small>
-                </h5>
-                <span class="badge bg-primary">{{ ready_results|length }} result{{ ready_results|length|pluralize }}</span>
-            </div>
-            <hr class="text-primary">
-        </div>
-        
-        {% for result in ready_results %}
-        <div class="col-12 mb-4">
-            <div class="card border-0 shadow-sm">
-                <div class="row g-3">
-                    <div class="col-lg-3">
-                        {% if result.image_upload.image_file %}
-                            <img src="{{ result.image_upload.image_file.url }}"
-                                 class="img-fluid rounded-start"
-                                 alt="{{ result.image_upload.title }}"
-                                 style="width: 100%; height: 300px; object-fit: cover; object-position: center; cursor: pointer;"
-                                 onclick="openImageModal('{{ result.image_upload.image_file.url }}', '{{ result.image_upload.title }}', '{{ result.id }}')"
-                                 title="Click to view full size">
-                        {% else %}
-                            <div class="d-flex align-items-center justify-content-center bg-light rounded-start"
-                                 style="width: 100%; height: 300px;">
-                                <div class="text-center text-muted">
-                                    <i class="fas fa-image fa-3x mb-3"></i>
-                                    <p>No image available</p>
+        <div class="col-12">
+            <div class="card border-0 shadow-sm" id="batchControls" style="display: none;">
+                <div class="card-header bg-primary text-white">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0">
+                            <i class="fas fa-check-square me-2"></i>
+                            Batch Selection
+                        </h6>
+                        <span class="badge bg-light text-primary fs-6">
+                            <span id="selectedCount">0</span> result<span id="selectedCountPlural">s</span> selected
+                        </span>
                                 </div>
                             </div>
-                        {% endif %}
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm" onclick="selectAllResults()">
+                                <i class="fas fa-check-double me-1"></i>Select All
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="clearSelection()">
+                                <i class="fas fa-times me-1"></i>Clear All
+                            </button>
+                        </div>
+                        <button type="button" class="btn btn-success btn-sm" onclick="smartAllocate()" id="smartAllocateBtn" disabled>
+                            <i class="fas fa-check-circle me-1"></i>Allocate Selected
+                        </button>
                     </div>
-                    <div class="col-lg-6">
-                        <div class="card-body">
-                            <div class="d-flex justify-content-between align-items-start mb-3">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Two Column Layout: Results + Allocation Panel -->
+    <div class="row">
+        <!-- Left Column: Results List -->
+        <div class="col-lg-8">
+            <div class="row">
+                {% for result in ready_results %}
+                <div class="col-12 mb-4">
+                    <div class="card result-card shadow-sm" id="result-card-{{ result.id }}">
+                        <!-- Batch selection checkbox -->
+                        <input type="checkbox" class="result-checkbox" id="checkbox-{{ result.id }}" 
+                               onchange="toggleResultSelection('{{ result.id }}')">
+                        <div class="card-header">
+                            <div class="d-flex justify-content-between align-items-center">
                                 <div>
-                                    <h5 class="card-title">{{ result.image_upload.title }}</h5>
+                                    <h5 class="mb-1">
+                                        <i class="fas fa-image text-primary me-2"></i>
+                                        {{ result.image_upload.title }}
+                                        <span class="badge bg-success ms-2">
+                                            <i class="fas fa-check me-1"></i>{{ result.get_review_decision_display }}
+                                        </span>
+                                    </h5>
                                     {% if result.image_upload.site_hint %}
-                                        <p class="text-muted mb-2">{{ result.image_upload.site_hint }}</p>
+                                        <small class="text-muted">
+                                            <i class="fas fa-map-marker-alt me-1"></i>{{ result.image_upload.site_hint }}
+                                        </small>
                                     {% endif %}
                                 </div>
-                                <span class="badge fs-6 bg-success">
-                                    <i class="fas fa-check me-1"></i>{{ result.get_review_decision_display }}
-                                </span>
                             </div>
-
-                            <!-- Final Results -->
-                            <div class="row mb-3">
-                                <div class="col-12">
-                                    <div class="border rounded p-3 bg-success-subtle">
-                                        <h6 class="fw-bold text-success mb-2">
-                                            <i class="fas fa-check-circle me-1"></i>Final Classification
-                                        </h6>
-                                        <div class="row g-3">
-                                            <div class="col-md-3">
-                                                <p class="mb-1"><strong>Species:</strong> {{ result.get_final_species_display }}</p>
-                                                <p class="mb-1"><strong>Count:</strong> {{ result.final_count }}</p>
-                                                {% if result.review_decision == 'OVERRIDDEN' %}
-                                                    <small class="text-info">
-                                                        <i class="fas fa-edit me-1"></i>Overridden from {{ result.detected_species }}
-                                                    </small>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <!-- Image Column -->
+                                            <div class="col-md-4">
+                                    <div class="image-container-allocate">
+                                        {% if result.image_upload.image_file %}
+                                            <img id="originalImg{{ result.id }}" 
+                                                 src="{{ result.image_upload.image_file.url }}" 
+                                                 alt="{{ result.image_upload.title }}"
+                                                 onclick="openImageModal('{{ result.image_upload.image_file.url }}', '{{ result.id }}')"
+                                                 title="Click to view full size"
+                                                 style="display: none;">
+                                            <img id="bboxImg{{ result.id }}" 
+                                                 src="{% url 'image_processing:image_with_bbox' result.id %}" 
+                                                 alt="{{ result.image_upload.title }} with bounding boxes"
+                                                 onclick="openImageModal('{{ result.image_upload.image_file.url }}', '{{ result.id }}')"
+                                                 title="Click to view full size with bounding boxes">
+                                            <div class="image-overlay">
+                                                <div class="text-center">
+                                                    <i class="fas fa-search-plus fa-2x mb-2"></i>
+                                                    <div>Click to Zoom</div>
+                                                </div>
+                                            </div>
+                                        {% else %}
+                                            <div class="text-center text-muted">
+                                                <i class="fas fa-image fa-3x mb-3"></i>
+                                                <p>No image available</p>
+                                            </div>
                                                 {% endif %}
+                                    </div>
+
+                                    <!-- Image Toggle Buttons -->
+                                    <div class="btn-group w-100 mt-2" role="group">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" 
+                                                id="originalBtn{{ result.id }}" 
+                                                onclick="toggleImageView('{{ result.id }}', 'original')">
+                                            <i class="fas fa-image me-1"></i>Original
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-primary active" 
+                                                id="bboxBtn{{ result.id }}" 
+                                                onclick="toggleImageView('{{ result.id }}', 'bbox')">
+                                            <i class="fas fa-search-plus me-1"></i>Box
+                                        </button>
+                                    </div>
+                            </div>
+                                
+                                <!-- Details Column -->
+                                <div class="col-md-8">
+                                    <!-- Species Information -->
+                                    <div class="species-display mb-3">
+                                        <div class="row">
+                                    <div class="col-md-6">
+                                                <div class="species-name">
+                                                    <i class="fas fa-dove me-1"></i>Species Detected
+                                                </div>
+                                                <div class="species-count">
+                                                    {{ result.final_species_display }}
+                                                </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                                <div class="species-name">
+                                                    <i class="fas fa-hashtag me-1"></i>Total Count
+                                                </div>
+                                                <div class="species-count">
+                                                    {{ result.final_count }}
+                                                </div>
                                             </div>
-                                            <div class="col-md-3">
-                                                <p class="mb-1"><strong>AI Confidence:</strong> {{ result.confidence_score|floatformat:1 }}%</p>
-                                                <p class="mb-1"><strong>Reviewed by:</strong> {{ result.reviewed_by.get_full_name|default:result.reviewed_by.username }}</p>
-                                                <p class="mb-0"><strong>Reviewed at:</strong> {{ result.reviewed_at|date:"M j, Y g:i A" }}</p>
+                                        </div>
+                                        {% if result.review_decision == 'OVERRIDDEN' %}
+                                            <div class="mt-2">
+                                                <small class="text-info">
+                                                    <i class="fas fa-edit me-1"></i>Overridden from {{ result.detected_species }}
+                                                </small>
                                             </div>
-                                            <div class="col-md-3">
-                                                <p class="mb-1"><strong>Decision:</strong> 
-                                                    <span class="badge {% if result.review_decision == 'APPROVED' %}bg-success{% else %}bg-info{% endif %}">
-                                                        {{ result.get_review_decision_display }}
+                                        {% endif %}
+                                    </div>
+                                    
+                                    <!-- AI Confidence and Review Info -->
+                                    <div class="mb-3">
+                                        <div class="info-card mb-2">
+                                            <div class="info-icon">
+                                                <i class="fas fa-brain text-primary"></i>
+                                            </div>
+                                            <div class="info-content">
+                                                <div class="info-label">AI Confidence</div>
+                                                <div class="info-value">
+                                                    <span class="confidence-badge 
+                                                        {% if result.confidence_score_display >= 80 %}bg-success
+                                                        {% elif result.confidence_score_display >= 60 %}bg-warning
+                                                        {% else %}bg-danger{% endif %}">
+                                                        {{ result.confidence_score_display|floatformat:1 }}%
                                                     </span>
-                                                </p>
-                                                {% if result.review_notes %}
-                                                    <p class="mb-0"><strong>Review Notes:</strong></p>
-                                                    <small class="text-muted">{{ result.review_notes }}</small>
-                                                {% endif %}
+                                                </div>
                                             </div>
-                                            <div class="col-md-3">
-                                                {% if result.override_reason %}
-                                                    <p class="mb-1"><strong>Override Reason:</strong></p>
-                                                    <small class="text-muted">{{ result.override_reason }}</small>
-                                                {% endif %}
+                                        </div>
+                                        <div class="info-card mb-2">
+                                            <div class="info-icon">
+                                                <i class="fas fa-user-check text-success"></i>
+                                            </div>
+                                            <div class="info-content">
+                                                <div class="info-label">Reviewed by</div>
+                                                <div class="info-value">{{ result.reviewed_by.get_full_name|default:result.reviewed_by.username }}</div>
+                                            </div>
+                                        </div>
+                                        <div class="info-card">
+                                            <div class="info-icon">
+                                                <i class="fas fa-clock text-info"></i>
+                                            </div>
+                                            <div class="info-content">
+                                                <div class="info-label">Reviewed at</div>
+                                                <div class="info-value">{{ result.reviewed_at|date:"M j, Y g:i A" }}</div>
                                             </div>
                                         </div>
                                     </div>
+                                    
+                                    <!-- Review Notes -->
+                                    {% if result.review_notes %}
+                                        <div class="mb-3">
+                                            <div class="d-flex justify-content-between">
+                                                <span class="text-muted">Review Notes:</span>
+                                            </div>
+                                            <div class="bg-light p-2 rounded">
+                                                <small class="text-dark">{{ result.review_notes }}</small>
+                                            </div>
+                                        </div>
+                                    {% endif %}
+                                    
+                                    <!-- Override Reason -->
+                                    {% if result.override_reason %}
+                                        <div class="mb-3">
+                                            <div class="d-flex justify-content-between">
+                                                <span class="text-muted">Override Reason:</span>
+                                            </div>
+                                            <div class="bg-light p-2 rounded">
+                                                <small class="text-dark">{{ result.override_reason }}</small>
                                 </div>
-                            </div>
-
-                            <!-- Allocation Form -->
-                            {% if not result.allocated_to_census %}
-                            <div class="border rounded p-3 bg-light">
-                                <h6 class="fw-bold mb-3">
-                                    <i class="fas fa-map-marker-alt me-1"></i>Allocate to Census
-                                </h6>
-                                <form method="post" class="row g-3">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="result_id" value="{{ result.id }}">
-
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-bold">Target Site <span class="text-danger">*</span></label>
-                                        <select name="site_id" class="form-select" required onchange="updateSiteSelection(this.value, '{{ result.id }}')">
-                                            <option value="">Select a site...</option>
-                                            {% for site in available_sites %}
-                                                <option value="{{ site.id }}">{{ site.name }}</option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-bold">Year <span class="text-danger">*</span></label>
-                                        <select name="year" class="form-select" required id="year-select-{{ result.id }}" onchange="updateYearsAndMonths(this.value, '{{ result.id }}')">
-                                            <option value="">Select year...</option>
-                                            {% for year in all_years %}
-                                                <option value="{{ year }}" {% if year == current_year %}selected{% endif %}>{{ year }}</option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-bold">Month <span class="text-danger">*</span></label>
-                                        <select name="month" class="form-select" required id="month-select-{{ result.id }}" disabled>
-                                            <option value="">Select month...</option>
-                                        </select>
-                                    </div>
-
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-bold">Observation Date <span class="text-danger">*</span></label>
-                                        <input type="date" name="observation_date" class="form-control" required>
-                                    </div>
-
-
-                                    <div class="col-12">
-                                        <div class="d-flex gap-2">
-                                            <button type="submit" class="btn btn-success">
-                                                <i class="fas fa-check-circle me-2"></i>Allocate to Census
-                                            </button>
-                                            <button type="button" class="btn btn-outline-danger" 
-                                                    onclick="confirmDeleteResult('{{ result.id }}', '{{ result.image_upload.title }}')">
-                                                <i class="fas fa-trash me-1"></i>Delete Result
-                                            </button>
-                                        </div>
-                                    </div>
-                                </form>
                             </div>
                             {% endif %}
                         </div>
@@ -187,6 +551,30 @@
             </div>
         </div>
         {% endfor %}
+            </div>
+        </div>
+        
+        <!-- Right Column: Allocation Panel -->
+        <div class="col-lg-4">
+            <div class="allocation-panel">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0">
+                            <i class="fas fa-map-marker-alt me-2"></i>Allocation Panel
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="allocation-content">
+                            <div class="text-center text-muted py-4">
+                                <i class="fas fa-hand-pointer fa-3x mb-3"></i>
+                                <h6>Select a Result</h6>
+                                <p class="small">Click checkboxes on any result to begin allocation</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
     {% else %}
     <!-- No Results Message -->
@@ -207,7 +595,7 @@
     {% endif %}
 
     <!-- Allocation Instructions -->
-    <div class="row mb-4">
+    <div class="row mt-4">
         <div class="col-12">
             <div class="card border-0 shadow-sm">
                 <div class="card-header bg-white border-bottom">
@@ -219,22 +607,22 @@
                     <div class="row g-4">
                         <div class="col-md-4">
                             <div class="text-center">
-                                <i class="fas fa-map-marker-alt text-success fa-2x mb-3"></i>
-                                <h6 class="fw-bold">Select Site</h6>
-                                <p class="text-muted small">Choose the observation site where these birds were seen</p>
+                                <i class="fas fa-hand-pointer text-primary fa-2x mb-3"></i>
+                                <h6 class="fw-bold">Select Result</h6>
+                                <p class="text-muted small">Click "Select" on any approved result to begin allocation</p>
                             </div>
                         </div>
                         <div class="col-md-4">
                             <div class="text-center">
-                                <i class="fas fa-calendar text-primary fa-2x mb-3"></i>
-                                <h6 class="fw-bold">Set Date</h6>
-                                <p class="text-muted small">Specify when the observation was made</p>
+                                <i class="fas fa-map-marker-alt text-success fa-2x mb-3"></i>
+                                <h6 class="fw-bold">Choose Site & Date</h6>
+                                <p class="text-muted small">Select the observation site and specify when the observation was made</p>
                             </div>
                         </div>
                         <div class="col-md-4">
                             <div class="text-center">
                                 <i class="fas fa-database text-info fa-2x mb-3"></i>
-                                <h6 class="fw-bold">Update Census</h6>
+                                <h6 class="fw-bold">Complete Allocation</h6>
                                 <p class="text-muted small">Results are automatically added to the site's census data</p>
                             </div>
                         </div>
@@ -246,21 +634,21 @@
 </div>
 
 <!-- Image Preview Modal -->
-<div class="modal fade" id="imagePreviewModal" tabindex="-1">
+<div class="modal fade" id="imageModal" tabindex="-1">
     <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header bg-dark text-white">
-                <h5 class="modal-title" id="imageModalTitle">
+                <h5 class="modal-title">
                     <i class="fas fa-image me-2"></i>Image Preview
                 </h5>
                 <div class="btn-group me-2" role="group">
-                    <button type="button" class="btn btn-outline-light btn-sm" id="modalOriginalBtn"
-                            onclick="switchModalImage('original')">
+                    <button type="button" class="btn btn-sm btn-outline-light" id="modalOriginalBtn"
+                            onclick="toggleModalImageView('original')">
                         <i class="fas fa-image"></i> Original
                     </button>
-                    <button type="button" class="btn btn-outline-light btn-sm active" id="modalBboxBtn"
-                            onclick="switchModalImage('bbox')">
-                        <i class="fas fa-search-plus"></i> With Boxes
+                    <button type="button" class="btn btn-sm btn-primary active" id="modalBboxBtn"
+                            onclick="toggleModalImageView('bbox')">
+                        <i class="fas fa-search-plus"></i> Box
                     </button>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
@@ -291,7 +679,7 @@
 </div>
 
 <!-- Delete Result Confirmation Modal -->
-<div class="modal fade" id="deleteResultModal" tabindex="-1">
+<div class="modal fade" id="deleteModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header bg-danger text-white">
@@ -317,7 +705,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <form id="deleteResultForm" method="post" style="display: inline;">
+                <form id="deleteForm" method="post" style="display: inline;">
                     {% csrf_token %}
                     <button type="submit" class="btn btn-danger">
                         <i class="fas fa-trash me-1"></i>Delete Result
@@ -328,80 +716,68 @@
     </div>
 </div>
 
-
 <script>
-// Global variables for modal image switching
-let currentModalResultId = null;
-let currentModalOriginalUrl = null;
-let currentModalBboxUrl = null;
+// Global variables for modal image switching and batch selection
+let currentOriginalUrl = '';
+let currentBboxUrl = '';
+let currentSelectedResult = null;
+let selectedResults = new Set();
 
-// Open image preview modal
-function openImageModal(imageUrl, imageTitle, resultId) {
-    // Set global variables
-    currentModalResultId = resultId;
-    currentModalOriginalUrl = imageUrl;
-    currentModalBboxUrl = `/image-processing/image-with-bbox/${resultId}/?t=${Date.now()}`;
+// Enhanced image modal function
+function openImageModal(originalUrl, resultId) {
+    currentOriginalUrl = originalUrl;
+    currentBboxUrl = '/image-processing/image-with-bbox/' + resultId + '/';
     
-    // Update modal title
-    document.getElementById('imageModalTitle').innerHTML = `<i class="fas fa-image me-2"></i>${imageTitle}`;
-    
-    // Set initial image (bounding box view by default)
-    const modalImage = document.getElementById('modalImage');
-    modalImage.src = currentModalBboxUrl;
-    
-    // Update button states
+    document.getElementById('modalImage').src = currentBboxUrl;
     document.getElementById('modalOriginalBtn').classList.remove('active');
     document.getElementById('modalBboxBtn').classList.add('active');
     
-    // Show modal
-    const modal = new bootstrap.Modal(document.getElementById('imagePreviewModal'));
-    modal.show();
+    new bootstrap.Modal(document.getElementById('imageModal')).show();
 }
 
-// Switch between original and bounding box view in modal
-function switchModalImage(viewType) {
-    const modalImage = document.getElementById('modalImage');
-    const originalBtn = document.getElementById('modalOriginalBtn');
-    const bboxBtn = document.getElementById('modalBboxBtn');
+// Toggle image view in cards
+function toggleImageView(resultId, viewType) {
+    const originalImg = document.getElementById('originalImg' + resultId);
+    const bboxImg = document.getElementById('bboxImg' + resultId);
+    const originalBtn = document.getElementById('originalBtn' + resultId);
+    const bboxBtn = document.getElementById('bboxBtn' + resultId);
     
     if (viewType === 'original') {
-        modalImage.src = currentModalOriginalUrl;
+        originalImg.style.display = 'block';
+        bboxImg.style.display = 'none';
         originalBtn.classList.add('active');
         bboxBtn.classList.remove('active');
-        originalBtn.className = originalBtn.className.replace('btn-secondary', 'btn-primary');
-        bboxBtn.className = bboxBtn.className.replace('btn-primary', 'btn-secondary');
-    } else {
-        modalImage.src = currentModalBboxUrl;
-        bboxBtn.classList.add('active');
+    } else if (viewType === 'bbox') {
+        originalImg.style.display = 'none';
+        bboxImg.style.display = 'block';
         originalBtn.classList.remove('active');
-        bboxBtn.className = bboxBtn.className.replace('btn-secondary', 'btn-primary');
-        originalBtn.className = originalBtn.className.replace('btn-secondary', 'btn-primary');
+        bboxBtn.classList.add('active');
     }
 }
 
-// Handle delete result confirmation
-function confirmDeleteResult(resultId, imageTitle) {
-    // Set the image title in the modal
-    document.getElementById('deleteResultImageTitle').textContent = imageTitle;
+// Toggle modal image view
+function toggleModalImageView(viewType) {
+    const modalImage = document.getElementById('modalImage');
+    const modalOriginalBtn = document.getElementById('modalOriginalBtn');
+    const modalBboxBtn = document.getElementById('modalBboxBtn');
     
-    // Set the form action
-    const form = document.getElementById('deleteResultForm');
-    form.action = `/image-processing/allocate/delete-result/${resultId}/`;
-    
-    // Show the modal
-    const modal = new bootstrap.Modal(document.getElementById('deleteResultModal'));
-    modal.show();
+    if (viewType === 'original') {
+        modalImage.src = currentOriginalUrl;
+        modalOriginalBtn.classList.add('active');
+        modalBboxBtn.classList.remove('active');
+    } else if (viewType === 'bbox') {
+        modalImage.src = currentBboxUrl;
+        modalOriginalBtn.classList.remove('active');
+        modalBboxBtn.classList.add('active');
+    }
 }
 
-
 // Handle site selection changes
-async function updateSiteSelection(siteId, resultId) {
-    const form = event.target.closest('form');
-    const yearSelect = form.querySelector(`#year-select-${resultId}`);
-    const monthSelect = form.querySelector(`#month-select-${resultId}`);
+async function updateSiteSelection(siteId) {
+    const yearSelect = document.getElementById('yearSelect');
+    const monthSelect = document.getElementById('monthSelect');
 
     if (!siteId) {
-        // Clear and disable year and month selects
         yearSelect.innerHTML = '<option value="">Select year...</option>';
         yearSelect.disabled = true;
         monthSelect.innerHTML = '<option value="">Select month...</option>';
@@ -409,13 +785,12 @@ async function updateSiteSelection(siteId, resultId) {
         return;
     }
 
-    // Load years for selected site
-    await loadYearsForSite(siteId, resultId);
+    await loadYearsForSite(siteId);
 }
 
 // Load years for a specific site via AJAX
-async function loadYearsForSite(siteId, resultId) {
-    const yearSelect = document.querySelector(`#year-select-${resultId}`);
+async function loadYearsForSite(siteId) {
+    const yearSelect = document.getElementById('yearSelect');
 
     try {
         const response = await fetch(`/image-processing/allocate/site/${siteId}/years/`);
@@ -440,10 +815,10 @@ async function loadYearsForSite(siteId, resultId) {
 }
 
 // Update years and months when site is selected
-function updateYearsAndMonths(year, resultId) {
-    const form = event.target.closest('form');
+function updateYearsAndMonths(year) {
+    const form = document.getElementById('allocationForm');
     const siteSelect = form.querySelector('select[name="site_id"]');
-    const monthSelect = form.querySelector(`#month-select-${resultId}`);
+    const monthSelect = document.getElementById('monthSelect');
 
     if (!year) {
         monthSelect.disabled = true;
@@ -451,7 +826,6 @@ function updateYearsAndMonths(year, resultId) {
         return;
     }
 
-    // Get selected site
     const siteId = siteSelect.value;
     if (!siteId) {
         monthSelect.disabled = true;
@@ -459,13 +833,12 @@ function updateYearsAndMonths(year, resultId) {
         return;
     }
 
-    // Load months for selected site and year
-    loadMonthsForSiteYear(siteId, year, resultId);
+    loadMonthsForSiteYear(siteId, year);
 }
 
 // Load months for a specific site and year via AJAX
-async function loadMonthsForSiteYear(siteId, year, resultId) {
-    const monthSelect = document.querySelector(`#month-select-${resultId}`);
+async function loadMonthsForSiteYear(siteId, year) {
+    const monthSelect = document.getElementById('monthSelect');
 
     try {
         const response = await fetch(`/image-processing/allocate/site/${siteId}/year/${year}/months/`);
@@ -488,6 +861,184 @@ async function loadMonthsForSiteYear(siteId, year, resultId) {
         monthSelect.innerHTML = '<option value="">Error loading months</option>';
         monthSelect.disabled = true;
     }
+}
+
+// Handle delete result confirmation
+function confirmDeleteResult(resultId, imageTitle) {
+    document.getElementById('deleteResultImageTitle').textContent = imageTitle;
+    
+    const form = document.getElementById('deleteForm');
+    form.action = `/image-processing/allocate/delete-result/${resultId}/`;
+    
+    new bootstrap.Modal(document.getElementById('deleteModal')).show();
+}
+
+// Batch selection functions
+function toggleResultSelection(resultId) {
+    const checkbox = document.getElementById('checkbox-' + resultId);
+    const card = document.getElementById('result-card-' + resultId);
+    
+    if (checkbox.checked) {
+        selectedResults.add(resultId);
+        card.classList.add('selected');
+    } else {
+        selectedResults.delete(resultId);
+        card.classList.remove('selected');
+    }
+    
+    updateBatchControls();
+    
+    // If no results are selected, reset the allocation panel
+    if (selectedResults.size === 0) {
+        resetAllocationPanel();
+    }
+}
+
+function selectAllResults() {
+    const checkboxes = document.querySelectorAll('.result-checkbox');
+    checkboxes.forEach(checkbox => {
+        if (!checkbox.checked) {
+            checkbox.checked = true;
+            const resultId = checkbox.id.replace('checkbox-', '');
+            selectedResults.add(resultId);
+            document.getElementById('result-card-' + resultId).classList.add('selected');
+        }
+    });
+    updateBatchControls();
+}
+
+function clearSelection() {
+    const checkboxes = document.querySelectorAll('.result-checkbox');
+    checkboxes.forEach(checkbox => {
+        checkbox.checked = false;
+        const resultId = checkbox.id.replace('checkbox-', '');
+        selectedResults.delete(resultId);
+        document.getElementById('result-card-' + resultId).classList.remove('selected');
+    });
+    
+    // Reset allocation panel to default state
+    resetAllocationPanel();
+    updateBatchControls();
+}
+
+function resetAllocationPanel() {
+    const allocationContent = document.getElementById('allocation-content');
+    allocationContent.innerHTML = `
+        <div class="text-center text-muted py-4">
+            <i class="fas fa-hand-pointer fa-3x mb-3"></i>
+            <h6>Select a Result</h6>
+            <p class="small">Click checkboxes on any result to begin allocation</p>
+        </div>
+    `;
+}
+
+function updateBatchControls() {
+    const batchControls = document.getElementById('batchControls');
+    const selectedCount = document.getElementById('selectedCount');
+    const selectedCountPlural = document.getElementById('selectedCountPlural');
+    const smartAllocateBtn = document.getElementById('smartAllocateBtn');
+    
+    const count = selectedResults.size;
+    selectedCount.textContent = count;
+    selectedCountPlural.textContent = count === 1 ? '' : 's';
+    
+    if (count > 0) {
+        batchControls.style.display = 'block';
+        smartAllocateBtn.disabled = false;
+        
+        // Update button text based on selection count
+        if (count === 1) {
+            smartAllocateBtn.innerHTML = '<i class="fas fa-check-circle me-1"></i>Allocate Result';
+        } else {
+            smartAllocateBtn.innerHTML = '<i class="fas fa-check-circle me-1"></i>Allocate Selected';
+        }
+    } else {
+        batchControls.style.display = 'none';
+        smartAllocateBtn.disabled = true;
+        // Reset allocation panel when no results are selected
+        resetAllocationPanel();
+    }
+}
+
+function smartAllocate() {
+    if (selectedResults.size === 0) {
+        alert('Please select at least one result to allocate.');
+        return;
+    }
+    
+    // Show smart allocation form (automatically detects single vs batch)
+    const allocationContent = document.getElementById('allocation-content');
+    allocationContent.innerHTML = generateSmartAllocationForm();
+}
+
+function generateSmartAllocationForm() {
+    const selectedArray = Array.from(selectedResults);
+    const isBatch = selectedArray.length > 1;
+    const title = isBatch ? `Allocate ${selectedArray.length} Results` : 'Allocate Result';
+    const icon = isBatch ? 'fas fa-check-double' : 'fas fa-check-circle';
+    const alertText = isBatch ? 
+        'All selected results will be allocated to the same site and date.' : 
+        'This result will be allocated to the selected site and date.';
+    
+    return `
+        <div class="allocation-form">
+            <h6 class="fw-bold mb-3">
+                <i class="${icon} me-1"></i>${title}
+            </h6>
+            
+            <form method="post" id="smartAllocationForm">
+                {% csrf_token %}
+                ${selectedArray.map(id => `<input type="hidden" name="result_ids" value="${id}">`).join('')}
+                
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Target Site <span class="text-danger">*</span></label>
+                    <select name="site_id" class="form-select" required onchange="updateSiteSelection(this.value)">
+                        <option value="">Select a site...</option>
+                        {% for site in available_sites %}
+                            <option value="{{ site.id }}">{{ site.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Year <span class="text-danger">*</span></label>
+                    <select name="year" class="form-select" required id="yearSelect" onchange="updateYearsAndMonths(this.value)">
+                        <option value="">Select year...</option>
+                        {% for year in all_years %}
+                            <option value="{{ year }}" {% if year == current_year %}selected{% endif %}>{{ year }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Month <span class="text-danger">*</span></label>
+                    <select name="month" class="form-select" required id="monthSelect" disabled>
+                        <option value="">Select month...</option>
+                    </select>
+                </div>
+                
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Observation Date <span class="text-danger">*</span></label>
+                    <input type="date" name="observation_date" class="form-control" required>
+                </div>
+                
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-success">
+                        <i class="fas fa-check-circle me-2"></i>Allocate ${selectedArray.length} Result${selectedArray.length > 1 ? 's' : ''}
+                    </button>
+                    
+                    <button type="button" class="btn btn-outline-secondary" onclick="clearSelection()">
+                        <i class="fas fa-times me-1"></i>Cancel Allocation
+                    </button>
+                    
+                    <div class="alert alert-info mb-0">
+                        <i class="fas fa-info-circle me-2"></i>
+                        <strong>Allocation:</strong> ${alertText}
+                    </div>
+                </div>
+            </form>
+        </div>
+    `;
 }
 </script>
 {% endblock %}
