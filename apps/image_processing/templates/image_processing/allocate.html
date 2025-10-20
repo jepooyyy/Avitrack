@@ -948,6 +948,19 @@ function toggleResultSelection(resultId) {
     if (checkbox.checked) {
         selectedResults.add(resultId);
         card.classList.add('selected');
+        
+        // Auto-scroll to allocation panel on mobile when a single result is selected
+        setTimeout(() => {
+            if (selectedResults.size === 1 && window.innerWidth <= 991) {
+                const allocationPanel = document.getElementById('allocation-panel');
+                if (allocationPanel) {
+                    allocationPanel.scrollIntoView({ 
+                        behavior: 'smooth', 
+                        block: 'start' 
+                    });
+                }
+            }
+        }, 100);
     } else {
         selectedResults.delete(resultId);
         card.classList.remove('selected');
@@ -1036,6 +1049,17 @@ function smartAllocate() {
     // Show smart allocation form (automatically detects single vs batch)
     const allocationContent = document.getElementById('allocation-content');
     allocationContent.innerHTML = generateSmartAllocationForm();
+    
+    // Auto-scroll to allocation panel on mobile devices
+    setTimeout(() => {
+        const allocationPanel = document.getElementById('allocation-panel');
+        if (allocationPanel && window.innerWidth <= 991) {
+            allocationPanel.scrollIntoView({ 
+                behavior: 'smooth', 
+                block: 'start' 
+            });
+        }
+    }, 100);
 }
 
 function generateSmartAllocationForm() {
