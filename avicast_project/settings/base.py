@@ -170,14 +170,14 @@ AUTHENTICATION_BACKENDS = [
 
 # Axes configuration (modern settings)
 AXES_ENABLED = True
-AXES_FAILURE_LIMIT = 5
-AXES_COOLOFF_TIME = 1  # 1 hour
+AXES_FAILURE_LIMIT = 10  # Increased from 5 to 10 for development
+AXES_COOLOFF_TIME = 0.5  # Reduced from 1 hour to 30 minutes
 AXES_VERBOSE = True
 AXES_LOCKOUT_TEMPLATE = "users/lockout.html"
 AXES_LOCKOUT_URL = "/locked-out/"
 
 # Modern Axes settings (replaces deprecated ones)
-AXES_LOCKOUT_CALLABLE = "axes.lockout.database_lockout"
+# AXES_LOCKOUT_CALLABLE = "axes.lockout.database_lockout"  # This doesn't exist in axes 6.1.0
 
 # Fix for session_hash constraint issue - disable access logging
 AXES_ACCESS_LOG_ENABLE = False

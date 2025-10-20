@@ -95,7 +95,7 @@ AXES_LOCKOUT_TEMPLATE = "users/lockout.html"
 AXES_LOCKOUT_URL = "/locked-out/"
 
 # Modern Axes settings (replaces deprecated ones)
-AXES_LOCKOUT_CALLABLE = "axes.lockout.database_lockout"
+# AXES_LOCKOUT_CALLABLE = "axes.lockout.database_lockout"  # This doesn't exist in axes 6.1.0
 
 # Fix for session_hash constraint issue - disable access logging
 AXES_ACCESS_LOG_ENABLE = False
