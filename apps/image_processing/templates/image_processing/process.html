@@ -57,23 +57,7 @@
         </div>
     </div>
 
-    <!-- Batch Processing Info -->
-    <div class="row mb-4">
-        <div class="col-12">
-            <div class="alert alert-info">
-                <h6 class="alert-heading">
-                    <i class="fas fa-info-circle me-2"></i>Batch Processing Workflow
-                </h6>
-                <p class="mb-2">Process multiple images one by one:</p>
-                <ul class="mb-0">
-                    <li><strong>Click "Identify"</strong> to process each image individually</li>
-                    <li><strong>Stay on this page</strong> to continue processing other images</li>
-                    <li><strong>Use "Review Results"</strong> button to review processed images</li>
-                    <li><strong>Processed images</strong> will disappear from this list automatically</li>
-                </ul>
-            </div>
-        </div>
-    </div>
+    
 
     {% if pending_images %}
     <!-- Images Ready for Processing -->
@@ -227,6 +211,23 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+    <!-- Batch Processing Info (moved to bottom) -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="alert alert-info">
+                <h6 class="alert-heading">
+                    <i class="fas fa-info-circle me-2"></i>Batch Processing Workflow
+                </h6>
+                <p class="mb-2">Process multiple images one by one:</p>
+                <ul class="mb-0">
+                    <li><strong>Click "Identify"</strong> to process each image individually</li>
+                    <li><strong>Stay on this page</strong> to continue processing other images</li>
+                    <li><strong>Use "Review Results"</strong> button to review processed images</li>
+                    <li><strong>Processed images</strong> will disappear from this list automatically</li>
+                </ul>
             </div>
         </div>
     </div>
