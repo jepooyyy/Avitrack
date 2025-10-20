@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}QR Code Access - AVICAST SYSTEM{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card">
+                <div class="card-header">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h3 class="mb-0">
+                            <i class="fas fa-qrcode me-2"></i> AVICAST Server Connection
+                        </h3>
+                        <a href="{% url 'main_login' %}" class="btn btn-outline-primary">
+                            <i class="fas fa-arrow-left me-2"></i> Back to Login
+                        </a>
+                    </div>
+                </div>
+                <div class="card-body text-center">
+                    <p class="lead">Connect to the AVICAST system using the QR code or URL below.</p>
+
+                    <div class="qr-code-container mb-4">
+                        <div class="border rounded p-3 bg-light">
+                            <img src="data:image/png;base64,{{ qr_code_base64 }}" alt="QR Code" class="img-fluid" style="max-width: 300px;">
+                            <p class="mt-3 text-muted">Scan this QR code with your mobile device.</p>
+                        </div>
+                    </div>
+
+                    <div class="url-display mb-4">
+                        <div class="input-group">
+                            <input type="text" class="form-control" value="{{ connect_url }}" id="connectUrl" readonly>
+                            <button class="btn btn-outline-secondary" type="button" onclick="copyToClipboard('{{ connect_url }}')">
+                                <i class="fas fa-copy"></i> Copy
+                            </button>
+                        </div>
+                        <small class="text-muted">Server URL for manual connection</small>
+                    </div>
+
+
+                    <div class="instructions text-start">
+                        <h5 class="text-primary mb-3">
+                            <i class="fas fa-info-circle me-2"></i> How to Connect:
+                        </h5>
+                        <ul class="list-unstyled">
+                            <li class="mb-2">
+                                <i class="fas fa-wifi text-primary me-2"></i>
+                                Ensure your device is connected to the <strong>same WiFi network</strong> as the AVICAST server.
+                            </li>
+                            <li class="mb-2">
+                                <i class="fas fa-mobile-alt text-primary me-2"></i>
+                                <strong>Option 1 (Mobile):</strong> Scan the QR code above with your phone's camera.
+                            </li>
+                            <li class="mb-2">
+                                <i class="fas fa-link text-primary me-2"></i>
+                                <strong>Option 2 (Any Device):</strong> Copy the "Server URL" and paste it into your web browser.
+                            </li>
+                            <li class="mb-2">
+                                <i class="fas fa-bookmark text-primary me-2"></i>
+                                <strong>Bookmark</strong> the URL for future easy access.
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="mt-4 p-3 bg-light rounded">
+                        <small class="text-muted">
+                            <i class="fas fa-server me-1"></i>
+                            Current Server IP: <strong>{{ current_ip }}:{{ port }}</strong>
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.qr-code-container img {
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.url-display .form-control {
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 0.9rem;
+}
+
+.instructions li {
+    padding: 0.25rem 0;
+}
+</style>
+
+<script>
+function copyToClipboard(text) {
+    navigator.clipboard.writeText(text).then(function() {
+        // Show success message
+        const button = event.target.closest('button');
+        const originalText = button.innerHTML;
+        button.innerHTML = '<i class="fas fa-check"></i> Copied!';
+        button.classList.remove('btn-outline-secondary');
+        button.classList.add('btn-success');
+        
+        setTimeout(() => {
+            button.innerHTML = originalText;
+            button.classList.remove('btn-success');
+            button.classList.add('btn-outline-secondary');
+        }, 2000);
+    }, function(err) {
+        console.error('Could not copy text: ', err);
+        alert('Failed to copy URL. Please copy manually.');
+    });
+}
+</script>
+{% endblock %}

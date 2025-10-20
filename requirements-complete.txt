@@ -1,0 +1,129 @@
+# ===============================================
+# PLATFORM AVICAST - Complete Requirements
+# ===============================================
+# Updated: October 2025 - All packages in one file
+# Install with: pip install -r requirements-complete.txt
+
+# Core Django Framework
+Django==5.0.1
+asgiref==3.9.1
+sqlparse==0.5.3
+
+# Environment and Configuration Management
+django-environ==0.12.0
+python-dotenv==1.1.1
+
+# Security and Performance
+django-cors-headers==4.3.1
+django-ratelimit==4.1.0
+django-axes==6.1.0
+django-redis==6.0.0
+cryptography==46.0.1
+
+# Data Processing and Analysis
+openpyxl==3.1.5
+pandas==2.3.2
+numpy==2.1.2
+
+# Data Visualization
+plotly==6.3.0
+matplotlib==3.10.6
+
+# PDF Generation and Image Processing
+reportlab==4.4.4
+pillow==12.0.0
+pi-heif==1.1.1
+pillow-avif-plugin==1.5.2
+
+# Date and Time Utilities
+python-dateutil==2.9.0.post0
+pytz==2025.2
+tzdata==2025.2
+
+# HTTP and Network
+requests==2.32.5
+requests-toolbelt==1.0.0
+urllib3==2.5.0
+certifi==2025.10.5
+charset-normalizer==3.4.4
+idna==3.11
+
+# System Utilities
+psutil==7.1.0
+redis==6.4.0
+qrcode[pil]==8.2
+
+# Configuration and Data
+PyYAML==6.0.2
+
+# Dependencies for openpyxl
+et_xmlfile==2.0.0
+
+# Dependencies for matplotlib
+contourpy==1.3.3
+cycler==0.12.1
+fonttools==4.60.1
+kiwisolver==1.4.9
+packaging==25.0
+pyparsing==3.2.5
+
+# Dependencies for plotly
+narwhals==2.9.0
+polars==1.34.0
+polars-runtime-32==1.34.0
+
+# Dependencies for scikit-learn
+joblib==1.5.2
+threadpoolctl==3.6.0
+
+# Dependencies for torch
+filelock==3.20.0
+fsspec==2025.9.0
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+mpmath==1.3.0
+networkx==3.5
+setuptools==80.9.0
+six==1.17.0
+sympy==1.14.0
+typing_extensions==4.15.0
+
+# Dependencies for ultralytics
+filetype==1.2.0
+
+# ===============================================
+# AI/ML Processing Dependencies
+# ===============================================
+
+# Core AI/ML Framework
+torch==2.7.1+cu118
+torchvision==0.22.1+cu118
+
+# YOLO Object Detection
+ultralytics==8.3.203
+ultralytics-thop==2.0.17
+
+# Computer Vision
+opencv-python==4.12.0.88
+opencv-python-headless==4.12.0.88
+
+# Machine Learning
+scikit-learn==1.7.2
+scipy==1.16.2
+
+# Progress Bars and Utilities
+tqdm==4.67.1
+
+# Roboflow integration (for dataset management)
+roboflow==1.2.9
+
+# ===============================================
+# Installation Notes
+# ===============================================
+# For GPU acceleration, use:
+# pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+# 
+# For CPU-only (current setup): torch is already configured for CPU
+# 
+# Install all requirements:
+# pip install -r requirements-complete.txt

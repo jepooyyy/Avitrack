@@ -1,2 +1,48 @@
-pre-commit==3.7.1
-ruff==0.6.9
+# ===============================================
+# PLATFORM AVICAST - Development Requirements
+# ===============================================
+# Updated: October 2025 - Development and testing packages
+# Install with: pip install -r requirements-dev.txt
+
+# Testing Framework
+pytest==7.4.3
+pytest-django==4.7.0
+
+# Code Quality and Linting
+ruff>=0.1.0
+black>=23.0.0
+isort>=5.12.0
+
+# Coverage and Analysis
+coverage>=7.2.7
+pytest-cov>=4.1.0
+
+# Development Tools
+ipython>=8.0.0
+jupyter>=1.0.0
+
+# Documentation
+sphinx>=6.0.0
+sphinx-rtd-theme>=1.2.0
+
+# Database Tools
+django-extensions>=3.2.0
+
+# Debug Tools
+django-debug-toolbar>=4.1.0
+
+# ===============================================
+# Installation Notes
+# ===============================================
+# Install development requirements:
+# pip install -r requirements-dev.txt
+# 
+# Run tests:
+# python manage.py test
+# pytest
+# 
+# Code formatting:
+# ruff format .
+# ruff check .
+# black .
+# isort .

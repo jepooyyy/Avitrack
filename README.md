@@ -86,8 +86,23 @@ source venv/bin/activate
 ```
 
 #### **3. Install Dependencies**
+
+**Option A: Complete Installation (Recommended)**
 ```bash
+# Install ALL dependencies (core + AI/ML) at once
+pip install -r requirements-complete.txt
+```
+
+**Option B: Modular Installation**
+```bash
+# Install core dependencies
 pip install -r requirements.txt
+
+# Install AI/ML dependencies (for image processing)
+pip install -r requirements-processing.txt
+
+# Optional: Install development dependencies
+pip install -r requirements-dev.txt
 ```
 
 #### **4. Environment Configuration**

@@ -1,32 +1,46 @@
-# Image Processing and AI Dependencies
+# ===============================================
+# PLATFORM AVICAST - AI/ML Processing Requirements
+# ===============================================
+# Updated: October 2025 - Cleaned package list
 # These packages are required for bird detection and image processing functionality
 
 # Core AI/ML Framework
-torch>=2.0.0
-torchvision>=0.15.0
-numpy>=1.24.0
+torch==2.7.1+cu118
+torchvision==0.22.1+cu118
+numpy==2.1.2
 
 # YOLO Object Detection
-ultralytics>=8.0.0
+ultralytics==8.3.203
+ultralytics-thop==2.0.17
 
 # Computer Vision
-opencv-python>=4.7.0
+opencv-python==4.12.0.88
+opencv-python-headless==4.12.0.88
 
 # Machine Learning
-scikit-learn>=1.3.0
+scikit-learn==1.7.2
+scipy==1.16.2
 
 # Progress Bars and Utilities
-tqdm>=4.65.0
+tqdm==4.67.1
 
 # Configuration and Data
-PyYAML>=6.0
+PyYAML==6.0.2
 
 # Roboflow integration (for dataset management)
-roboflow>=1.1.53
+roboflow==1.2.9
 
 # HTTP requests for model downloading
-requests>=2.31.0
+requests==2.32.5
 
-# Note: For GPU acceleration, use:
+# ===============================================
+# Installation Notes
+# ===============================================
+# For GPU acceleration, use:
 # pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
-# For CPU-only (current): torch is already configured for CPU
+# 
+# For CPU-only (current setup): torch is already configured for CPU
+# 
+# Install all requirements:
+# pip install -r requirements.txt
+# pip install -r requirements-processing.txt
