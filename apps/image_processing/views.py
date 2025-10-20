@@ -1167,7 +1167,7 @@ def allocate_results(request):
     current_year = timezone.now().year
 
     # Add pagination for allocation results
-    paginator = Paginator(ready_results, 6)  # 6 results per page
+    paginator = Paginator(ready_results, 1)  # 1 result per page (for testing - change back to 6 for production)
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
 
