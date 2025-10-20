@@ -77,6 +77,73 @@
         overflow-y: auto;
     }
     
+    /* Mobile responsive styles */
+    @media (max-width: 991px) {
+        /* Remove sidebar offset on mobile */
+        .container-fluid {
+            max-width: 100vw !important;
+            padding-left: 1rem !important;
+            padding-right: 1rem !important;
+        }
+        
+        .main-content {
+            max-width: 100vw !important;
+            width: 100vw !important;
+        }
+        
+        /* Make allocation panel not sticky on mobile */
+        .allocation-panel {
+            position: relative;
+            top: 0;
+            max-height: none;
+            margin-top: 2rem;
+        }
+        
+        /* Adjust image container height for mobile */
+        .image-container-allocate {
+            height: 250px;
+        }
+        
+        /* Stack result cards vertically on mobile */
+        .result-card {
+            margin-bottom: 1.5rem;
+        }
+        
+        /* Make batch controls more compact on mobile */
+        .batch-selection {
+            padding: 0.75rem;
+        }
+        
+        .batch-controls {
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        
+        .batch-actions {
+            width: 100%;
+            flex-direction: column;
+        }
+        
+        .batch-actions button {
+            width: 100%;
+        }
+    }
+    
+    @media (max-width: 767px) {
+        /* Further adjustments for small mobile screens */
+        .image-container-allocate {
+            height: 200px;
+        }
+        
+        .info-card {
+            padding: 0.75rem;
+        }
+        
+        .species-display {
+            font-size: 0.9rem;
+        }
+    }
+    
     .allocation-form {
         background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
         border: 2px solid #dee2e6;
