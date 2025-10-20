@@ -4,7 +4,28 @@
 {% block title %}Site Management Dashboard{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/unified-mini-cards.css' %}">
 <style>
+/* Force consistent mini cards - maximum specificity */
+@media (max-width: 768px) {
+  .site-summary-cards .card {
+    height: 75px !important;
+    width: 90px !important;
+  }
+  .site-summary-cards .card-body {
+    padding: 0.5rem 0.25rem !important;
+    height: 100% !important;
+  }
+  .site-summary-cards h4 {
+    font-size: 1.2rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .site-summary-cards small {
+    font-size: 0.6rem !important;
+    margin-bottom: 0.25rem !important;
+  }
+}
 .site-card {
     transition: transform 0.2s, box-shadow 0.2s;
     border: none;
@@ -180,7 +201,7 @@
         </div>
     </div>
 
-    <div class="row mb-4">
+    <div class="row mb-4 site-summary-cards">
         <div class="col-md-3">
             <div class="card border-0 shadow-sm">
                 <div class="card-body text-center">
@@ -439,6 +460,10 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/unified-mini-cards.js' %}"></script>
 {% endblock %}
 
 

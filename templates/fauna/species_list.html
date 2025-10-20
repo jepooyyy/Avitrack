@@ -5,6 +5,29 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/mobile-species.css' %}">
+<link rel="stylesheet" href="{% static 'css/unified-mini-cards.css' %}">
+<style>
+/* Force consistent mini cards - maximum specificity */
+@media (max-width: 768px) {
+  .species-summary-cards .card {
+    height: 75px !important;
+    width: 90px !important;
+  }
+  .species-summary-cards .card-body {
+    padding: 0.5rem 0.25rem !important;
+    height: 100% !important;
+  }
+  .species-summary-cards h2 {
+    font-size: 1.2rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .species-summary-cards small {
+    font-size: 0.6rem !important;
+    margin-bottom: 0.25rem !important;
+  }
+}
+</style>
 {% endblock %}
 
 {% block content %}
@@ -407,6 +430,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/unified-mini-cards.js' %}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     // Mobile-specific enhancements

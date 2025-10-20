@@ -1,0 +1,380 @@
+/**
+ * Unified Mini Dashboard Cards - Consistent Across All Modules
+ * 
+ * Reference: AGENTS.md §3 File Organization & §8.1 Security Checklist
+ * Purpose: Standardized mini cards that look identical across all dashboards
+ * Mobile-first responsive design with consistent dimensions and styling
+ */
+
+/* ========================================
+   UNIFIED MINI CARDS - ALL DASHBOARDS
+   ======================================== */
+
+/* Mobile First - Mini cards side by side */
+@media (max-width: 768px) {
+  
+  /* Universal mini cards container */
+  .species-summary-cards,
+  .analytics-summary-cards,
+  .admin-summary-cards,
+  .site-summary-cards,
+  .image-processing-summary-cards,
+  .weather-summary-cards,
+  .system-monitoring-summary-cards {
+    display: flex !important;
+    flex-direction: row !important;
+    gap: 0.5rem !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    padding: 0.5rem 0 !important;
+    margin: 0 -0.5rem !important;
+  }
+  
+  /* Universal card columns */
+  .species-summary-cards .col-md-3,
+  .analytics-summary-cards .col-md-3,
+  .admin-summary-cards .col-md-3,
+  .site-summary-cards .col-md-3,
+  .image-processing-summary-cards .col-md-3,
+  .weather-summary-cards .col-md-3,
+  .system-monitoring-summary-cards .col-md-3 {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: 85px !important;
+    max-width: 95px !important;
+    margin-bottom: 0 !important;
+    margin-right: 0 !important;
+  }
+  
+  /* Universal card styling */
+  .species-summary-cards .card,
+  .analytics-summary-cards .card,
+  .admin-summary-cards .card,
+  .site-summary-cards .card,
+  .image-processing-summary-cards .card,
+  .weather-summary-cards .card,
+  .system-monitoring-summary-cards .card {
+    height: 75px !important;
+    border-radius: 0.5rem !important;
+    margin-bottom: 0 !important;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1) !important;
+  }
+  
+  /* Universal card body */
+  .species-summary-cards .card-body,
+  .analytics-summary-cards .card-body,
+  .admin-summary-cards .card-body,
+  .site-summary-cards .card-body,
+  .image-processing-summary-cards .card-body,
+  .weather-summary-cards .card-body,
+  .system-monitoring-summary-cards .card-body {
+    padding: 0.5rem 0.25rem !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    align-items: center !important;
+    text-align: center !important;
+    height: 100% !important;
+  }
+  
+  /* Universal small text (labels) */
+  .species-summary-cards small,
+  .analytics-summary-cards small,
+  .admin-summary-cards small,
+  .site-summary-cards small,
+  .image-processing-summary-cards small,
+  .weather-summary-cards small,
+  .system-monitoring-summary-cards small {
+    font-size: 0.6rem !important;
+    line-height: 1.1 !important;
+    margin-bottom: 0.25rem !important;
+    opacity: 0.9 !important;
+    font-weight: 500 !important;
+  }
+  
+  /* Universal headings (numbers) */
+  .species-summary-cards h2,
+  .analytics-summary-cards h2,
+  .admin-summary-cards h2,
+  .site-summary-cards h2,
+  .image-processing-summary-cards h2,
+  .weather-summary-cards h2,
+  .system-monitoring-summary-cards h2,
+  .species-summary-cards h4,
+  .analytics-summary-cards h4,
+  .admin-summary-cards h4,
+  .site-summary-cards h4,
+  .image-processing-summary-cards h4,
+  .weather-summary-cards h4,
+  .system-monitoring-summary-cards h4 {
+    font-size: 1.2rem !important;
+    font-weight: 700 !important;
+    margin: 0 !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    line-height: 1 !important;
+    padding: 0 !important;
+  }
+  
+  /* Override Bootstrap margin classes that interfere with consistency */
+  .species-summary-cards .mb-0,
+  .analytics-summary-cards .mb-0,
+  .admin-summary-cards .mb-0,
+  .site-summary-cards .mb-0,
+  .image-processing-summary-cards .mb-0,
+  .weather-summary-cards .mb-0,
+  .system-monitoring-summary-cards .mb-0,
+  .species-summary-cards .mb-1,
+  .analytics-summary-cards .mb-1,
+  .admin-summary-cards .mb-1,
+  .site-summary-cards .mb-1,
+  .image-processing-summary-cards .mb-1,
+  .weather-summary-cards .mb-1,
+  .system-monitoring-summary-cards .mb-1,
+  .species-summary-cards .mb-2,
+  .analytics-summary-cards .mb-2,
+  .admin-summary-cards .mb-2,
+  .site-summary-cards .mb-2,
+  .image-processing-summary-cards .mb-2,
+  .weather-summary-cards .mb-2,
+  .system-monitoring-summary-cards .mb-2,
+  .species-summary-cards .mt-2,
+  .analytics-summary-cards .mt-2,
+  .admin-summary-cards .mt-2,
+  .site-summary-cards .mt-2,
+  .image-processing-summary-cards .mt-2,
+  .weather-summary-cards .mt-2,
+  .system-monitoring-summary-cards .mt-2 {
+    margin: 0 !important;
+  }
+  
+  /* Universal icons */
+  .species-summary-cards i,
+  .analytics-summary-cards i,
+  .admin-summary-cards i,
+  .site-summary-cards i,
+  .image-processing-summary-cards i,
+  .weather-summary-cards i,
+  .system-monitoring-summary-cards i {
+    font-size: 1rem !important;
+    margin-bottom: 0.25rem !important;
+  }
+  
+  /* Universal scroll indicators */
+  .species-summary-cards::-webkit-scrollbar,
+  .analytics-summary-cards::-webkit-scrollbar,
+  .admin-summary-cards::-webkit-scrollbar,
+  .site-summary-cards::-webkit-scrollbar,
+  .image-processing-summary-cards::-webkit-scrollbar,
+  .weather-summary-cards::-webkit-scrollbar,
+  .system-monitoring-summary-cards::-webkit-scrollbar {
+    height: 3px;
+  }
+  
+  .species-summary-cards::-webkit-scrollbar-track,
+  .analytics-summary-cards::-webkit-scrollbar-track,
+  .admin-summary-cards::-webkit-scrollbar-track,
+  .site-summary-cards::-webkit-scrollbar-track,
+  .image-processing-summary-cards::-webkit-scrollbar-track,
+  .weather-summary-cards::-webkit-scrollbar-track,
+  .system-monitoring-summary-cards::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  
+  .species-summary-cards::-webkit-scrollbar-thumb,
+  .analytics-summary-cards::-webkit-scrollbar-thumb,
+  .admin-summary-cards::-webkit-scrollbar-thumb,
+  .site-summary-cards::-webkit-scrollbar-thumb,
+  .image-processing-summary-cards::-webkit-scrollbar-thumb,
+  .weather-summary-cards::-webkit-scrollbar-thumb,
+  .system-monitoring-summary-cards::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 2px;
+  }
+  
+  /* Universal touch enhancements */
+  .species-summary-cards .card,
+  .analytics-summary-cards .card,
+  .admin-summary-cards .card,
+  .site-summary-cards .card,
+  .image-processing-summary-cards .card,
+  .weather-summary-cards .card,
+  .system-monitoring-summary-cards .card {
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  
+  .species-summary-cards .card:active,
+  .analytics-summary-cards .card:active,
+  .admin-summary-cards .card:active,
+  .site-summary-cards .card:active,
+  .image-processing-summary-cards .card:active,
+  .weather-summary-cards .card:active,
+  .system-monitoring-summary-cards .card:active {
+    transform: scale(0.95);
+  }
+}
+
+/* ========================================
+   VERY SMALL MOBILE SCREENS (320px - 480px)
+   ======================================== */
+
+@media (max-width: 480px) {
+  
+  /* Even more compact cards for very small screens */
+  .species-summary-cards .col-md-3,
+  .analytics-summary-cards .col-md-3,
+  .admin-summary-cards .col-md-3,
+  .site-summary-cards .col-md-3,
+  .image-processing-summary-cards .col-md-3,
+  .weather-summary-cards .col-md-3,
+  .system-monitoring-summary-cards .col-md-3 {
+    min-width: 75px;
+    max-width: 85px;
+  }
+  
+  .species-summary-cards .card,
+  .analytics-summary-cards .card,
+  .admin-summary-cards .card,
+  .site-summary-cards .card,
+  .image-processing-summary-cards .card,
+  .weather-summary-cards .card,
+  .system-monitoring-summary-cards .card {
+    height: 65px;
+  }
+  
+  .species-summary-cards .card-body,
+  .analytics-summary-cards .card-body,
+  .admin-summary-cards .card-body,
+  .site-summary-cards .card-body,
+  .image-processing-summary-cards .card-body,
+  .weather-summary-cards .card-body,
+  .system-monitoring-summary-cards .card-body {
+    padding: 0.4rem 0.2rem;
+  }
+  
+  .species-summary-cards small,
+  .analytics-summary-cards small,
+  .admin-summary-cards small,
+  .site-summary-cards small,
+  .image-processing-summary-cards small,
+  .weather-summary-cards small,
+  .system-monitoring-summary-cards small {
+    font-size: 0.55rem;
+  }
+  
+  .species-summary-cards h2,
+  .analytics-summary-cards h2,
+  .admin-summary-cards h2,
+  .site-summary-cards h2,
+  .image-processing-summary-cards h2,
+  .weather-summary-cards h2,
+  .system-monitoring-summary-cards h2,
+  .species-summary-cards h4,
+  .analytics-summary-cards h4,
+  .admin-summary-cards h4,
+  .site-summary-cards h4,
+  .image-processing-summary-cards h4,
+  .weather-summary-cards h4,
+  .system-monitoring-summary-cards h4 {
+    font-size: 1rem;
+  }
+}
+
+/* ========================================
+   TABLET OPTIMIZATION (768px - 1024px)
+   ======================================== */
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  
+  /* Slightly larger cards on tablet */
+  .species-summary-cards .col-md-3,
+  .analytics-summary-cards .col-md-3,
+  .admin-summary-cards .col-md-3,
+  .site-summary-cards .col-md-3,
+  .image-processing-summary-cards .col-md-3,
+  .weather-summary-cards .col-md-3,
+  .system-monitoring-summary-cards .col-md-3 {
+    min-width: 95px;
+    max-width: 110px;
+  }
+  
+  .species-summary-cards .card,
+  .analytics-summary-cards .card,
+  .admin-summary-cards .card,
+  .site-summary-cards .card,
+  .image-processing-summary-cards .card,
+  .weather-summary-cards .card,
+  .system-monitoring-summary-cards .card {
+    height: 85px;
+  }
+  
+  .species-summary-cards .card-body,
+  .analytics-summary-cards .card-body,
+  .admin-summary-cards .card-body,
+  .site-summary-cards .card-body,
+  .image-processing-summary-cards .card-body,
+  .weather-summary-cards .card-body,
+  .system-monitoring-summary-cards .card-body {
+    padding: 0.6rem 0.3rem;
+  }
+  
+  .species-summary-cards h2,
+  .analytics-summary-cards h2,
+  .admin-summary-cards h2,
+  .site-summary-cards h2,
+  .image-processing-summary-cards h2,
+  .weather-summary-cards h2,
+  .system-monitoring-summary-cards h2,
+  .species-summary-cards h4,
+  .analytics-summary-cards h4,
+  .admin-summary-cards h4,
+  .site-summary-cards h4,
+  .image-processing-summary-cards h4,
+  .weather-summary-cards h4,
+  .system-monitoring-summary-cards h4 {
+    font-size: 1.3rem;
+  }
+}
+
+/* ========================================
+   ACCESSIBILITY ENHANCEMENTS
+   ======================================== */
+
+/* High contrast mode support */
+@media (prefers-contrast: high) {
+  .species-summary-cards .card,
+  .analytics-summary-cards .card,
+  .admin-summary-cards .card,
+  .site-summary-cards .card,
+  .image-processing-summary-cards .card,
+  .weather-summary-cards .card,
+  .system-monitoring-summary-cards .card {
+    border-width: 2px;
+  }
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  .species-summary-cards .card,
+  .analytics-summary-cards .card,
+  .admin-summary-cards .card,
+  .site-summary-cards .card,
+  .image-processing-summary-cards .card,
+  .weather-summary-cards .card,
+  .system-monitoring-summary-cards .card {
+    transition: none;
+  }
+  
+  .species-summary-cards .card:active,
+  .analytics-summary-cards .card:active,
+  .admin-summary-cards .card:active,
+  .site-summary-cards .card:active,
+  .image-processing-summary-cards .card:active,
+  .weather-summary-cards .card:active,
+  .system-monitoring-summary-cards .card:active {
+    transform: none;
+  }
+}

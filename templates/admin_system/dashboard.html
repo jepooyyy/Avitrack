@@ -1,9 +1,36 @@
 {% extends "admin_system/base.html" %}
 {% load static %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/mobile-dashboard-cards.css' %}">
+<link rel="stylesheet" href="{% static 'css/unified-mini-cards.css' %}">
+<style>
+/* Force consistent mini cards - maximum specificity */
+@media (max-width: 768px) {
+  .admin-summary-cards .card {
+    height: 75px !important;
+    width: 90px !important;
+  }
+  .admin-summary-cards .card-body {
+    padding: 0.5rem 0.25rem !important;
+    height: 100% !important;
+  }
+  .admin-summary-cards h2 {
+    font-size: 1.2rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .admin-summary-cards small {
+    font-size: 0.6rem !important;
+    margin-bottom: 0.25rem !important;
+  }
+}
+</style>
+{% endblock %}
+
 {% block admin_content %}
 <!-- Statistics Cards -->
-<div class="row mb-4">
+<div class="row mb-4 admin-summary-cards">
     <div class="col-md-3 mb-3">
         <div class="card border-0 shadow-sm bg-primary text-white h-100">
             <div class="card-body text-center d-flex flex-column justify-content-center">
@@ -236,4 +263,8 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/unified-mini-cards.js' %}"></script>
 {% endblock %}

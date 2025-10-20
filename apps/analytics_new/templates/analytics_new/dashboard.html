@@ -5,55 +5,33 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/mobile-analytics.css' %}?v=1.2">
+<link rel="stylesheet" href="{% static 'css/unified-mini-cards.css' %}">
 <style>
-/* Force mobile button layout - separate stacked buttons */
+/* Force consistent mini cards - maximum specificity */
 @media (max-width: 768px) {
-  /* Stack navigation buttons vertically */
-  .analytics-nav-buttons {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 0.75rem !important;
-    width: 100% !important;
-    background-color: rgba(0, 255, 0, 0.1) !important; /* Debug: Green background */
+  .analytics-summary-cards .card {
+    height: 75px !important;
+    width: 90px !important;
   }
-  
-  /* Make each button full-width and separate */
-  .analytics-nav-buttons .btn {
-    width: 100% !important;
-    max-width: 100% !important;
-    flex: none !important;
-    padding: 1rem 1.5rem !important;
-    font-size: 1rem !important;
-    min-height: 60px !important;
-    border-radius: 0.5rem !important;
-    margin-bottom: 0 !important;
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    justify-content: flex-start !important;
-    text-align: left !important;
-    line-height: 1.4 !important;
-    white-space: normal !important;
-    overflow: visible !important;
-    word-wrap: break-word !important;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1) !important;
-    transition: all 0.2s ease !important;
+  .analytics-summary-cards .card-body {
+    padding: 0.5rem 0.25rem !important;
+    height: 100% !important;
   }
-  
-  /* Icon styling for stacked buttons */
-  .analytics-nav-buttons .btn i {
-    font-size: 1.25rem !important;
-    margin-right: 1rem !important;
-    margin-bottom: 0 !important;
-    width: 24px !important;
-    text-align: center !important;
+  .analytics-summary-cards h2 {
+    font-size: 1.2rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
-  
-  /* Button hover effects */
-  .analytics-nav-buttons .btn:hover {
-    transform: translateY(-2px) !important;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15) !important;
+  .analytics-summary-cards small {
+    font-size: 0.6rem !important;
+    margin-bottom: 0.25rem !important;
   }
+}
+
+/* Button hover effects */
+.analytics-nav-buttons .btn:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15) !important;
 }
 
 
@@ -328,6 +306,7 @@
 
 {% block extra_js %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="{% static 'js/unified-mini-cards.js' %}"></script>
 {% endblock %}
 
 {% block content %}
