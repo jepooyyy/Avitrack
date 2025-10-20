@@ -167,7 +167,7 @@
 </style>
 
 <!-- Leaflet CSS -->
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="{% static 'css/leaflet/leaflet.css' %}" />
 {% endblock %}
 
 {% block content %}
@@ -286,7 +286,7 @@
 </div>
 
 <!-- Leaflet JavaScript -->
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{% static 'js/leaflet/leaflet.js' %}"></script>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
