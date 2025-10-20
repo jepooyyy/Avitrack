@@ -2,6 +2,78 @@
 
 {% block title %}Image Library - AVICAST{% endblock %}
 
+{% block extra_head %}
+<style>
+    /* Prevent horizontal scroll and ensure proper width constraints */
+    .container-fluid {
+        overflow-x: hidden;
+        max-width: calc(100vw - 280px); /* Account for sidebar width */
+        width: 100%;
+    }
+    
+    /* Ensure main content respects sidebar boundaries */
+    .main-content {
+        max-width: calc(100vw - 280px);
+        overflow-x: hidden;
+    }
+    
+    /* Fix card width constraints - ensure all cards have consistent width */
+    .card {
+        max-width: 100%;
+        width: 100%;
+        overflow: hidden;
+        box-sizing: border-box;
+    }
+    
+    /* Ensure card body doesn't expand beyond container */
+    .card .card-body {
+        max-width: 100%;
+        overflow: hidden;
+        box-sizing: border-box;
+    }
+    
+    /* Fix specific card container */
+    .col-lg-3.col-md-4.col-sm-6.mb-4 {
+        max-width: 100%;
+        overflow: hidden;
+    }
+    
+    /* Prevent text content from expanding cards */
+    .card-body p,
+    .card-body div,
+    .card-body span {
+        max-width: 100%;
+        overflow-wrap: break-word;
+        word-wrap: break-word;
+    }
+    
+    /* Ensure row doesn't overflow */
+    .row {
+        margin-left: 0;
+        margin-right: 0;
+        max-width: 100%;
+    }
+    
+    /* Consistent image container sizing for list page */
+    .image-container-list {
+        width: 100%;
+        height: 200px;
+        background-color: #f8f9fa;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    
+    .image-container-list img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="container-fluid py-4">
     <!-- Breadcrumb -->
@@ -78,13 +150,13 @@
             <div class="card h-100 border">
                 <div class="position-relative">
                     {% if image.image_file %}
-                        <img src="{{ image.image_file.url }}"
-                             class="card-img-top"
-                             alt="{{ image.title }}"
-                             style="height: 200px; object-fit: cover;">
+                        <div class="image-container-list">
+                            <img src="{{ image.image_file.url }}"
+                                 class="card-img-top"
+                                 alt="{{ image.title }}">
+                        </div>
                     {% else %}
-                        <div class="d-flex align-items-center justify-content-center bg-light"
-                             style="height: 200px;">
+                        <div class="d-flex align-items-center justify-content-center bg-light image-container-list">
                             <div class="text-center text-muted">
                                 <i class="fas fa-image fa-2x"></i>
                                 <p class="mt-2 small">No image</p>
@@ -103,7 +175,7 @@
                     {% if image.processing_result %}
                     <div class="position-absolute top-0 start-0 m-2">
                         <span class="badge bg-dark">
-                            {{ image.processing_result.get_detected_species_display }} ({{ image.processing_result.confidence_score|floatformat:0 }}%)
+                            {{ image.processing_result.get_detected_species_display }} ({{ image.processing_result.confidence_score_display|floatformat:0 }}%)
                         </span>
                     </div>
                     {% endif %}

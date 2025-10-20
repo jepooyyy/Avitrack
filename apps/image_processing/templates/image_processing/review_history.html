@@ -2,6 +2,87 @@
 
 {% block title %}Review History - AVICAST{% endblock %}
 
+{% block extra_head %}
+<style>
+    /* Prevent horizontal scroll and ensure proper width constraints */
+    .container-fluid {
+        overflow-x: hidden;
+        max-width: calc(100vw - 280px); /* Account for sidebar width */
+        width: 100%;
+    }
+    
+    /* Ensure main content respects sidebar boundaries */
+    .main-content {
+        max-width: calc(100vw - 280px);
+        overflow-x: hidden;
+    }
+    
+    /* Fix card width constraints - ensure all cards have consistent width */
+    .card {
+        max-width: 100%;
+        width: 100%;
+        overflow: hidden;
+        box-sizing: border-box;
+    }
+    
+    /* Ensure card body doesn't expand beyond container */
+    .card .card-body {
+        max-width: 100%;
+        overflow: hidden;
+        box-sizing: border-box;
+    }
+    
+    /* Fix specific card container */
+    .col-12.mb-4 {
+        max-width: 100%;
+        overflow: hidden;
+    }
+    
+    /* Prevent text content from expanding cards */
+    .card-body p,
+    .card-body div,
+    .card-body span {
+        max-width: 100%;
+        overflow-wrap: break-word;
+        word-wrap: break-word;
+    }
+    
+    /* Fix detection details and processing info containers */
+    .border.rounded.p-3 {
+        max-width: 100%;
+        overflow: hidden;
+        box-sizing: border-box;
+    }
+    
+    /* Ensure row doesn't overflow */
+    .row {
+        margin-left: 0;
+        margin-right: 0;
+        max-width: 100%;
+    }
+    
+    /* Consistent image container sizing for review history page */
+    .image-container-history {
+        width: 100%;
+        height: 300px;
+        background-color: #f8f9fa;
+        border-radius: 0.375rem 0 0 0.375rem;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    
+    .image-container-history img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center;
+        cursor: pointer;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="container-fluid py-4">
     <!-- Breadcrumb -->
@@ -46,15 +127,15 @@
                 <div class="row g-3">
                     <div class="col-lg-3">
                         {% if result.image_upload.image_file %}
-                            <img src="{{ result.image_upload.image_file.url }}"
-                                 class="img-fluid rounded-start"
-                                 alt="{{ result.image_upload.title }}"
-                                 style="width: 100%; height: 300px; object-fit: cover; object-position: center; cursor: pointer;"
-                                 onclick="openImageModal('{{ result.image_upload.image_file.url }}', '{{ result.image_upload.title }}', '{{ result.id }}')"
-                                 title="Click to view full size">
+                            <div class="position-relative image-container-history">
+                                <img src="{{ result.image_upload.image_file.url }}"
+                                     class="img-fluid rounded-start"
+                                     alt="{{ result.image_upload.title }}"
+                                     onclick="openImageModal('{{ result.image_upload.image_file.url }}', '{{ result.image_upload.title }}', '{{ result.id }}')"
+                                     title="Click to view full size">
+                            </div>
                         {% else %}
-                            <div class="d-flex align-items-center justify-content-center bg-light rounded-start"
-                                 style="width: 100%; height: 300px;">
+                            <div class="d-flex align-items-center justify-content-center bg-light rounded-start image-container-history">
                                 <div class="text-center text-muted">
                                     <i class="fas fa-image fa-3x mb-3"></i>
                                     <p>No image available</p>
@@ -88,9 +169,9 @@
                                         <p class="mb-0"><strong>Decision:</strong> {{ result.get_review_decision_display }}</p>
                                     </div>
                                     <div class="col-md-6">
-                                        <p class="mb-1"><strong>Final Species:</strong> {{ result.get_final_species_display }}</p>
+                                        <p class="mb-1"><strong>Final Species:</strong> {{ result.final_species_display }}</p>
                                         <p class="mb-1"><strong>Final Count:</strong> {{ result.final_count }}</p>
-                                        <p class="mb-0"><strong>AI Confidence:</strong> {{ result.confidence_score|floatformat:1 }}%</p>
+                                        <p class="mb-0"><strong>AI Confidence:</strong> {{ result.confidence_score_display|floatformat:1 }}%</p>
                                     </div>
                                 </div>
                             </div>
@@ -104,7 +185,7 @@
                                         </h6>
                                         <p class="mb-1"><strong>Species:</strong> {{ result.detected_species }}</p>
                                         <p class="mb-1"><strong>Count:</strong> {{ result.total_detections }}</p>
-                                        <p class="mb-0"><strong>Confidence:</strong> {{ result.confidence_score|floatformat:1 }}%</p>
+                                        <p class="mb-0"><strong>Confidence:</strong> {{ result.confidence_score_display|floatformat:1 }}%</p>
                                     </div>
                                 </div>
                                 <div class="col-md-4">
@@ -112,7 +193,7 @@
                                         <h6 class="fw-bold mb-2">
                                             <i class="fas fa-check-circle me-1"></i>Final Result
                                         </h6>
-                                        <p class="mb-1"><strong>Species:</strong> {{ result.get_final_species_display }}</p>
+                                        <p class="mb-1"><strong>Species:</strong> {{ result.final_species_display }}</p>
                                         <p class="mb-1"><strong>Count:</strong> {{ result.final_count }}</p>
                                         {% if result.review_decision == 'OVERRIDDEN' %}
                                             <small class="text-info">
@@ -217,7 +298,7 @@
                                             {% for detection in result.all_detections %}
                                             <tr>
                                                 <td>{{ detection.species }}</td>
-                                                <td>{{ detection.confidence|floatformat:3 }}</td>
+                                                <td>{{ detection.confidence_display|floatformat:1 }}%</td>
                                                 <td>{{ detection.bounding_box.x }}, {{ detection.bounding_box.y }} ({{ detection.bounding_box.width }}x{{ detection.bounding_box.height }})</td>
                                             </tr>
                                             {% endfor %}
