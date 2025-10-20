@@ -45,11 +45,32 @@
                     </h2>
                     <p class="text-muted">Use AI to identify bird species and analyze uploaded images</p>
                 </div>
-                <div>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'image_processing:review' %}" class="btn btn-info btn-sm">
+                        <i class="fas fa-eye me-1"></i>Review Results
+                    </a>
                     <a href="{% url 'image_processing:cache_reset' %}" class="btn btn-outline-warning btn-sm" target="_blank">
                         <i class="fas fa-exclamation-triangle me-1"></i>Cache Issues?
                     </a>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Batch Processing Info -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="alert alert-info">
+                <h6 class="alert-heading">
+                    <i class="fas fa-info-circle me-2"></i>Batch Processing Workflow
+                </h6>
+                <p class="mb-2">Process multiple images one by one:</p>
+                <ul class="mb-0">
+                    <li><strong>Click "Identify"</strong> to process each image individually</li>
+                    <li><strong>Stay on this page</strong> to continue processing other images</li>
+                    <li><strong>Use "Review Results"</strong> button to review processed images</li>
+                    <li><strong>Processed images</strong> will disappear from this list automatically</li>
+                </ul>
             </div>
         </div>
     </div>
@@ -68,7 +89,7 @@
                     <div class="row g-3">
                         {% for image in pending_images %}
                         <div class="col-lg-3 col-md-4 col-sm-6">
-                            <div class="card h-100 border">
+                            <div class="card h-100 border" id="image-card-{{ image.id }}">
                                 <div class="position-relative">
                                     {% if image.image_file %}
                                         <img src="{{ image.image_file.url }}" class="card-img-top" alt="{{ image.title }}" style="height: 200px; object-fit: cover;">
@@ -81,7 +102,16 @@
                                         </div>
                                     {% endif %}
                                     <div class="position-absolute top-0 end-0 m-2">
-                                        <span class="badge bg-primary">{{ image.get_status_display }}</span>
+                                        <span class="badge bg-primary" id="status-badge-{{ image.id }}">{{ image.get_status_display }}</span>
+                                    </div>
+                                    <!-- Processing overlay -->
+                                    <div class="processing-overlay position-absolute top-0 start-0 w-100 h-100 d-none" id="processing-overlay-{{ image.id }}" style="background-color: rgba(0,0,0,0.7); z-index: 10;">
+                                        <div class="d-flex align-items-center justify-content-center h-100">
+                                            <div class="text-center text-white">
+                                                <i class="fas fa-spinner fa-spin fa-2x mb-2"></i>
+                                                <p class="mb-0">Processing...</p>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="card-body">
@@ -98,11 +128,11 @@
                                                 data-image-title="{{ image.title }}">
                                             <i class="fas fa-search me-1"></i>Identify
                                         </button>
-                                        <button class="btn btn-outline-secondary btn-sm skip-btn"
+                                        <button class="btn btn-outline-danger btn-sm delete-btn"
                                                 data-image-id="{{ image.id }}"
                                                 data-image-title="{{ image.title }}"
-                                                onclick="skipProcessing('{{ image.id }}', '{{ image.title }}')">
-                                            <i class="fas fa-clock me-1"></i>Process Later
+                                                onclick="confirmDeleteImage('{{ image.id }}', '{{ image.title }}')">
+                                            <i class="fas fa-trash me-1"></i>Delete
                                         </button>
                                     </div>
                                 </div>
@@ -202,32 +232,56 @@
     </div>
 </div>
 
+<!-- Delete Image Confirmation Modal -->
+<div class="modal fade" id="deleteImageModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-exclamation-triangle me-2"></i>Delete Image
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p><strong>Are you sure you want to delete this image?</strong></p>
+                <p class="mb-2">Image: <span id="deleteImageTitle" class="fw-bold"></span></p>
+                <div class="alert alert-warning">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    <strong>Warning:</strong> This will:
+                    <ul class="mb-0 mt-2">
+                        <li>Permanently delete the image file</li>
+                        <li>Remove all associated processing data</li>
+                        <li>Delete any AI detection results</li>
+                    </ul>
+                </div>
+                <p class="text-muted">This action cannot be undone.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <form id="deleteImageForm" method="post" style="display: inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger">
+                        <i class="fas fa-trash me-1"></i>Delete Image
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
-// Skip processing - save image for later
-function skipProcessing(imageId, imageTitle) {
-    // Hide the image card with fade animation
-    const imageCard = event.target.closest('.col-lg-3');
+// Confirm delete image
+function confirmDeleteImage(imageId, imageTitle) {
+    // Set the image title in the modal
+    document.getElementById('deleteImageTitle').textContent = imageTitle;
     
-    if (imageCard) {
-        imageCard.style.transition = 'opacity 0.3s ease';
-        imageCard.style.opacity = '0';
-        
-        setTimeout(() => {
-            imageCard.style.display = 'none';
-            
-            // Show success message
-            const statusDiv = document.getElementById('processing-status');
-            statusDiv.innerHTML = `
-                <i class="fas fa-clock text-info fa-3x mb-3"></i>
-                <p class="text-muted">"${imageTitle}" saved for later processing.</p>
-                <p class="small text-muted">This image will remain in CAPTURED status and appear here next time.</p>
-            `;
-            statusDiv.classList.remove('d-none');
-        }, 300);
-    }
+    // Set the form action
+    const form = document.getElementById('deleteImageForm');
+    form.action = `/image-processing/process/delete/${imageId}/`;
     
-    // Optional: Could send AJAX request to mark image as "deferred" if we add that field
-    console.log(`Image ${imageId} skipped for later processing`);
+    // Show the modal
+    const modal = new bootstrap.Modal(document.getElementById('deleteImageModal'));
+    modal.show();
 }
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -238,6 +292,9 @@ document.addEventListener('DOMContentLoaded', function() {
             const imageId = this.dataset.imageId;
             const imageTitle = this.dataset.imageTitle;
 
+            // Update button state to show processing
+            updateButtonState(button, 'processing');
+
             // Show processing status
             document.getElementById('processing-status').classList.add('d-none');
             document.getElementById('processing-progress').classList.remove('d-none');
@@ -246,10 +303,78 @@ document.addEventListener('DOMContentLoaded', function() {
             updateProgress(0, `Starting clarification for "${imageTitle}"...`);
 
             // Start processing via AJAX
-            startProcessing(imageId);
+            startProcessing(imageId, button);
         });
     });
 });
+
+function updateButtonState(button, state) {
+    const originalContent = button.innerHTML;
+    const imageTitle = button.dataset.imageTitle;
+    const imageId = button.dataset.imageId;
+    
+    // Get the processing overlay and status badge
+    const overlay = document.getElementById(`processing-overlay-${imageId}`);
+    const statusBadge = document.getElementById(`status-badge-${imageId}`);
+    
+    switch(state) {
+        case 'processing':
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Processing...';
+            button.classList.remove('btn-warning');
+            button.classList.add('btn-secondary');
+            
+            // Show processing overlay
+            if (overlay) overlay.classList.remove('d-none');
+            if (statusBadge) {
+                statusBadge.textContent = 'Processing';
+                statusBadge.classList.remove('bg-primary');
+                statusBadge.classList.add('bg-warning');
+            }
+            break;
+        case 'completed':
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-check me-1"></i>Completed';
+            button.classList.remove('btn-secondary');
+            button.classList.add('btn-success');
+            
+            // Hide processing overlay
+            if (overlay) overlay.classList.add('d-none');
+            if (statusBadge) {
+                statusBadge.textContent = 'Completed';
+                statusBadge.classList.remove('bg-warning', 'bg-primary');
+                statusBadge.classList.add('bg-success');
+            }
+            break;
+        case 'error':
+            button.disabled = false;
+            button.innerHTML = '<i class="fas fa-exclamation-triangle me-1"></i>Retry';
+            button.classList.remove('btn-secondary');
+            button.classList.add('btn-danger');
+            
+            // Hide processing overlay
+            if (overlay) overlay.classList.add('d-none');
+            if (statusBadge) {
+                statusBadge.textContent = 'Error';
+                statusBadge.classList.remove('bg-warning', 'bg-primary', 'bg-success');
+                statusBadge.classList.add('bg-danger');
+            }
+            break;
+        default:
+            button.disabled = false;
+            button.innerHTML = originalContent;
+            button.classList.remove('btn-secondary', 'btn-success', 'btn-danger');
+            button.classList.add('btn-warning');
+            
+            // Hide processing overlay and reset status
+            if (overlay) overlay.classList.add('d-none');
+            if (statusBadge) {
+                statusBadge.textContent = 'Captured';
+                statusBadge.classList.remove('bg-warning', 'bg-success', 'bg-danger');
+                statusBadge.classList.add('bg-primary');
+            }
+    }
+}
 
 function updateProgress(percentage, message) {
     const progressBar = document.getElementById('progress-bar');
@@ -261,7 +386,7 @@ function updateProgress(percentage, message) {
     progressMessage.textContent = message;
 }
 
-async function startProcessing(imageId) {
+async function startProcessing(imageId, button = null) {
     try {
         // Show loading state
         updateProgress(10, 'Starting AI processing...');
@@ -345,10 +470,25 @@ async function startProcessing(imageId) {
 
             updateProgress(100, 'Processing complete!');
 
-            // Redirect to review page with fresh data
+            // Update button state to completed
+            if (button) {
+                updateButtonState(button, 'completed');
+            }
+
+            // Stay on process page and refresh to show updated status
             setTimeout(() => {
-                const reviewUrl = '{% url "image_processing:review" %}';
-                window.location.href = reviewUrl + '?t=' + Date.now();
+                // Show success message and refresh the page to update the image list
+                const processingStatus = document.getElementById('processing-status');
+                processingStatus.innerHTML = `
+                    <i class="fas fa-check-circle text-success fa-3x mb-3"></i>
+                    <p class="text-success">Image processed successfully!</p>
+                    <p class="text-muted">Refreshing page to show updated status...</p>
+                `;
+                
+                // Refresh the page after a short delay
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1000);
             }, 500);
         } else {
             throw new Error(data.error || 'Processing failed');
@@ -357,6 +497,11 @@ async function startProcessing(imageId) {
     } catch (error) {
         console.error('Processing failed:', error);
         updateProgress(0, `Processing failed: ${error.message}`);
+        
+        // Update button state to error
+        if (button) {
+            updateButtonState(button, 'error');
+        }
     }
 }
 
