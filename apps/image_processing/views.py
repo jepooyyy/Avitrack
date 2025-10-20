@@ -1394,7 +1394,7 @@ def get_years_for_site(request, site_id):
     """AJAX endpoint to get years for a specific site"""
     if request.method == 'GET':
         site = get_object_or_404(Site, id=site_id, status="active")
-        years = CensusYear.objects.filter(site=site).values_list('year', flat=True).order_by('-year')
+        years = CensusYear.objects.filter(site=site).values_list('year', flat=True).order_by('year')
         years_list = list(years)
         return JsonResponse({'years': years_list})
     return JsonResponse({'error': 'Invalid request'}, status=400)
