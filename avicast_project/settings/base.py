@@ -80,6 +80,7 @@ MIDDLEWARE = [
     "apps.common.middleware.AuditLoggingMiddleware",  # Comprehensive audit logging
     "apps.users.middleware.RoleRestrictionMiddleware",  # Custom middleware for role restrictions
     "apps.admin_system.middleware.SuperAdminPasswordChangeMiddleware",  # Password change middleware
+    "django.middleware.locale.LocaleMiddleware",
 ]
 
 ROOT_URLCONF = "avicast_project.urls"
@@ -134,7 +135,18 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = "en-us"
 
-TIME_ZONE = "UTC"
+# Dynamic timezone detection
+try:
+    from apps.common.timezone_detection import detect_system_timezone
+    TIME_ZONE = detect_system_timezone()
+    print(f"Django configured with timezone: {TIME_ZONE}")
+except Exception as e:
+    print(f"Timezone detection failed, using UTC: {e}")
+    TIME_ZONE = "UTC"
+
+# Force Django to use the detected timezone
+import os
+os.environ['TZ'] = TIME_ZONE
 
 USE_I18N = True
 
