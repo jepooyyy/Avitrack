@@ -1976,11 +1976,6 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link {% if request.resolver_match.url_name == 'audit_logs' %}active{% endif %}" href="{% url 'users:audit_logs' %}">
-                        <i class="fas fa-history me-2"></i> Activity Log
-                    </a>
-                </li>
-                <li class="nav-item">
                     <a class="nav-link {% if request.resolver_match.namespace == 'admin_system' and request.resolver_match.url_name == 'system_monitoring' %}active{% endif %}" href="{% url 'admin_system:system_monitoring' %}">
                         <i class="fas fa-server me-2"></i> System Monitoring
                     </a>

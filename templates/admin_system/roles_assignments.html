@@ -14,29 +14,17 @@
             <div class="card-body">
                 <!-- Quick Actions -->
                 <div class="row mb-4">
-                    <div class="col-md-3 mb-3">
+                    <div class="col-md-6 mb-3">
                         <a href="{% url 'admin_system:role_management' %}" class="btn btn-primary btn-lg w-100">
                             <i class="fas fa-cogs me-2"></i>Manage Role Permissions
                         </a>
                         <small class="text-muted d-block mt-1">Edit permissions for each role</small>
                     </div>
-                    <div class="col-md-3 mb-3">
+                    <div class="col-md-6 mb-3">
                         <a href="{% url 'admin_system:user_role_assignment' %}" class="btn btn-success btn-lg w-100">
-                            <i class="fas fa-user-tag me-2"></i>Assign Roles to Users
+                            <i class="fas fa-user-cog me-2"></i>Individual User Permissions
                         </a>
-                        <small class="text-muted d-block mt-1">Bulk and individual role assignments</small>
-                    </div>
-                    <div class="col-md-3 mb-3">
-                        <a href="{% url 'admin_system:user_management' %}" class="btn btn-info btn-lg w-100">
-                            <i class="fas fa-users me-2"></i>User Management
-                        </a>
-                        <small class="text-muted d-block mt-1">Manage user accounts and permissions</small>
-                    </div>
-                    <div class="col-md-3 mb-3">
-                        <a href="{% url 'users:audit_logs' %}" class="btn btn-warning btn-lg w-100">
-                            <i class="fas fa-history me-2"></i>View Activity Logs
-                        </a>
-                        <small class="text-muted d-block mt-1">Monitor role and permission changes</small>
+                        <small class="text-muted d-block mt-1">Override permissions for specific users</small>
                     </div>
                 </div>
 
@@ -104,58 +92,58 @@
                                         {% with permission=role_item.permission %}
                                         <td class="text-center">
                                             {% if permission.can_generate_reports %}
-                                                <span class="badge bg-success">✅</span>
+                                                <span class="text-success">✅</span>
                                             {% else %}
-                                                <span class="badge bg-secondary">❌</span>
+                                                <span class="text-danger">❌</span>
                                             {% endif %}
                                         </td>
                                         <td class="text-center">
                                             {% if permission.can_modify_species %}
-                                                <span class="badge bg-success">✅</span>
+                                                <span class="text-success">✅</span>
                                             {% else %}
-                                                <span class="badge bg-secondary">❌</span>
+                                                <span class="text-danger">❌</span>
                                             {% endif %}
                                         </td>
                                         <td class="text-center">
                                             {% if permission.can_add_sites %}
-                                                <span class="badge bg-success">✅</span>
+                                                <span class="text-success">✅</span>
                                             {% else %}
-                                                <span class="badge bg-secondary">❌</span>
+                                                <span class="text-danger">❌</span>
                                             {% endif %}
                                         </td>
                                         <td class="text-center">
                                             {% if permission.can_add_birds %}
-                                                <span class="badge bg-success">✅</span>
+                                                <span class="text-success">✅</span>
                                             {% else %}
-                                                <span class="badge bg-secondary">❌</span>
+                                                <span class="text-danger">❌</span>
                                             {% endif %}
                                         </td>
                                         <td class="text-center">
                                             {% if permission.can_process_images %}
-                                                <span class="badge bg-success">✅</span>
+                                                <span class="text-success">✅</span>
                                             {% else %}
-                                                <span class="badge bg-secondary">❌</span>
+                                                <span class="text-danger">❌</span>
                                             {% endif %}
                                         </td>
                                         <td class="text-center">
                                             {% if permission.can_access_weather %}
-                                                <span class="badge bg-success">✅</span>
+                                                <span class="text-success">✅</span>
                                             {% else %}
-                                                <span class="badge bg-secondary">❌</span>
+                                                <span class="text-danger">❌</span>
                                             {% endif %}
                                         </td>
                                         <td class="text-center">
                                             {% if permission.can_access_analytics %}
-                                                <span class="badge bg-success">✅</span>
+                                                <span class="text-success">✅</span>
                                             {% else %}
-                                                <span class="badge bg-secondary">❌</span>
+                                                <span class="text-danger">❌</span>
                                             {% endif %}
                                         </td>
                                         <td class="text-center">
                                             {% if permission.can_manage_users %}
-                                                <span class="badge bg-success">✅</span>
+                                                <span class="text-success">✅</span>
                                             {% else %}
-                                                <span class="badge bg-secondary">❌</span>
+                                                <span class="text-danger">❌</span>
                                             {% endif %}
                                         </td>
                                         {% endwith %}
