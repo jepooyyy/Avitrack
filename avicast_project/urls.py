@@ -22,6 +22,7 @@ from django.contrib.auth import views as auth_views
 from django.shortcuts import redirect
 from django.urls import include, path
 from django.views.generic import TemplateView, RedirectView
+from apps.common.views.simple_qr import SimpleQRCodeView, ServerStatusView
 # from django_ratelimit.decorators import ratelimit  # Temporarily disabled
 # from apps.users.admin_index import custom_admin_index  # REMOVED - No longer using Django admin
 
@@ -35,17 +36,25 @@ def custom_login_redirect(request):
         if request.user.role == "SUPERADMIN":
             return redirect("admin_system:admin_dashboard")
         else:
-            # Redirect ADMIN and FIELD_WORKER to main system home page
-            return redirect("home")
+            # Redirect ADMIN and FIELD_WORKER to fauna dashboard (main system)
+            return redirect("fauna:species_list")
     return auth_views.LoginView.as_view(template_name="registration/login.html")(request)
 
 
 urlpatterns = [
-    # path("admin/", admin.site.urls),  # REMOVED - Using custom admin system instead
+    # Main entry point - login form
+    path("", custom_login_redirect, name="main_login"),
+    # QR code solution - optional access
+    path("qr/", SimpleQRCodeView.as_view(), name="simple_qr"),
+    # Add home pattern for backward compatibility
+    path("home/", SimpleQRCodeView.as_view(), name="home"),
+    # Server status endpoint
+    path("status/", ServerStatusView.as_view(), name="server_status"),
+    # Admin and authentication
     path("admin/", RedirectView.as_view(url='/admin-system/', permanent=False)),  # Redirect old admin to custom admin
-    path("", TemplateView.as_view(template_name="home.html"), name="home"),
     path("login/", custom_login_redirect, name="login"),
-    path("logout/", auth_views.LogoutView.as_view(next_page="home"), name="logout"),
+    path("logout/", auth_views.LogoutView.as_view(next_page="main_login"), name="logout"),
+    # App URLs
     path("users/", include("apps.users.urls", namespace="users")),
     path("fauna/", include("apps.fauna.urls", namespace="fauna")),
     path("admin-system/", include("apps.admin_system.urls", namespace="admin_system")),

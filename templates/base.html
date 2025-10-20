@@ -2051,6 +2051,15 @@
             </li>
 
         </ul>
+        {% else %}
+        <!-- Minimal sidebar for unauthenticated users -->
+        <ul class="nav flex-column sidebar-nav">
+            <li class="nav-item">
+                <a class="nav-link" href="{% url 'simple_qr' %}">
+                    <i class="fas fa-qrcode me-2"></i> QR Code Access
+                </a>
+            </li>
+        </ul>
         {% endif %}
     </nav>
 
