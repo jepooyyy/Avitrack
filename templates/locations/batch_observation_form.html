@@ -3,6 +3,10 @@
 
 {% block title %}{{ title }}{% endblock %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/actions.css' %}">
+{% endblock %}
+
 {% block content %}
 <div class="container py-4">
     <div class="row justify-content-center">
@@ -17,6 +21,24 @@
                 <div class="card-body">
                     <form method="post">
                         {% csrf_token %}
+
+                        <script>
+                        // Truncate long species names in dropdowns
+                        document.addEventListener('DOMContentLoaded', function() {
+                            const speciesSelects = document.querySelectorAll('select[name*="species"]');
+                            speciesSelects.forEach(function(select) {
+                                const options = select.querySelectorAll('option');
+                                options.forEach(function(option) {
+                                    if (option.textContent.length > 30) {
+                                        const originalText = option.textContent;
+                                        const truncatedText = originalText.substring(0, 30) + '...';
+                                        option.textContent = truncatedText;
+                                        option.title = originalText; // Tooltip with full name
+                                    }
+                                });
+                            });
+                        });
+                        </script>
 
                         <script>
                         let observationCount = 1; // Start with 1 row
@@ -71,7 +93,7 @@
                             newRow.innerHTML = `
                                 <td><strong>${observationCount}</strong></td>
                                 <td>
-                                    <select name="species_${observationCount-1}" class="form-control" onchange="toggleSpeciesName(${observationCount-1})">
+                                    <select name="species_${observationCount}" class="form-control" onchange="toggleSpeciesName(${observationCount})">
                                         <option value="">Select Species</option>
                                         {% for species in form.species_0.field.choices %}
                                             <option value="{{ species.0 }}">{{ species.1 }}</option>
@@ -79,21 +101,26 @@
                                     </select>
                                 </td>
                                 <td>
-                                    <input type="text" name="species_name_${observationCount-1}" class="form-control"
+                                    <input type="text" name="species_name_${observationCount}" class="form-control"
                                            placeholder="Enter species name if not in list" style="display: block;">
                                 </td>
                                 <td>
-                                    <input type="number" name="count_${observationCount-1}" class="form-control"
+                                    <input type="number" name="count_${observationCount}" class="form-control"
                                            min="1" placeholder="Count">
+                                </td>
+                                <td>
+                                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="removeObservationRow(${observationCount})">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
                                 </td>
                             `;
 
                             tbody.appendChild(newRow);
 
                             // Add event listener for the new species name input
-                            const newSpeciesNameInput = document.querySelector(`input[name="species_name_${observationCount-1}"]`);
+                            const newSpeciesNameInput = document.querySelector(`input[name="species_name_${observationCount}"]`);
                             if (newSpeciesNameInput) {
-                                newSpeciesNameInput.addEventListener('input', () => toggleSpeciesSelect(observationCount-1));
+                                newSpeciesNameInput.addEventListener('input', () => toggleSpeciesSelect(observationCount));
                             }
 
                             // Update form fields count for validation
@@ -103,6 +130,59 @@
                         function updateFormFields() {
                             // Update any form field references if needed
                             console.log('Form fields updated for', observationCount, 'observations');
+                        }
+
+                        function removeObservationRow(rowNum) {
+                            const tbody = document.querySelector('#observation-rows');
+                            const rows = tbody.querySelectorAll('tr');
+                            
+                            if (rows.length <= 1) {
+                                alert('Cannot delete the last row. At least one observation is required.');
+                                return;
+                            }
+                            
+                            // Find and remove the row
+                            rows.forEach(row => {
+                                const rowNumber = row.querySelector('td:first-child strong');
+                                if (rowNumber && parseInt(rowNumber.textContent) === rowNum) {
+                                    row.remove();
+                                }
+                            });
+                            
+                            // Renumber remaining rows
+                            renumberRows();
+                        }
+
+                        function renumberRows() {
+                            const tbody = document.querySelector('#observation-rows');
+                            const rows = tbody.querySelectorAll('tr');
+                            
+                            rows.forEach((row, index) => {
+                                const numberCell = row.querySelector('td:first-child strong');
+                                if (numberCell) {
+                                    numberCell.textContent = index + 1;
+                                }
+                                
+                                // Update form field names - use index+1 to avoid conflict with initial row (species_0)
+                                const speciesSelect = row.querySelector('select[name*="species"]');
+                                const speciesNameInput = row.querySelector('input[name*="species_name"]');
+                                const countInput = row.querySelector('input[name*="count"]');
+                                const deleteButton = row.querySelector('button[onclick*="removeObservationRow"]');
+                                
+                                if (speciesSelect) {
+                                    speciesSelect.name = `species_${index + 1}`;
+                                    speciesSelect.setAttribute('onchange', `toggleSpeciesName(${index + 1})`);
+                                }
+                                if (speciesNameInput) {
+                                    speciesNameInput.name = `species_name_${index + 1}`;
+                                }
+                                if (countInput) {
+                                    countInput.name = `count_${index + 1}`;
+                                }
+                                if (deleteButton) {
+                                    deleteButton.setAttribute('onclick', `removeObservationRow(${index + 1})`);
+                                }
+                            });
                         }
 
                         // Initialize on page load
@@ -139,7 +219,7 @@
                             </div>
                         </div>
 
-                        <div class="table-responsive">
+                        <div class="table-responsive form-row-scrollable">
                             <table class="table table-bordered">
                                 <thead class="table-light">
                                     <tr>
@@ -147,6 +227,7 @@
                                         <th>Species</th>
                                         <th>Species Name</th>
                                         <th>Count</th>
+                                        <th>Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody id="observation-rows">
@@ -156,14 +237,21 @@
                                         <td>{{ form.species_0 }}</td>
                                         <td>{{ form.species_name_0 }}</td>
                                         <td>{{ form.count_0 }}</td>
+                                        <td>
+                                            <button type="button" class="btn btn-outline-danger btn-sm" onclick="removeObservationRow(1)" disabled>
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </td>
                                     </tr>
                                 </tbody>
                             </table>
-                            <div class="text-center mt-3">
-                                <button type="button" class="btn btn-outline-success" onclick="addObservationRow()">
-                                    <i class="fas fa-plus me-2"></i>Add Another Observation
-                                </button>
-                            </div>
+                        </div>
+                        
+                        <!-- Add Another Observation Button - Outside Table -->
+                        <div class="text-center mt-3">
+                            <button type="button" class="btn btn-outline-success" onclick="addObservationRow()">
+                                <i class="fas fa-plus me-2"></i>Add Another Observation
+                            </button>
                         </div>
 
                         {% if form.non_field_errors %}
