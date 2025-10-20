@@ -865,6 +865,44 @@ let currentBboxUrl = '';
 let currentSelectedResult = null;
 let selectedResults = new Set();
 
+// Load saved selections from localStorage on page load
+function loadSavedSelections() {
+    const savedSelections = localStorage.getItem('allocation_selections');
+    if (savedSelections) {
+        try {
+            const selections = JSON.parse(savedSelections);
+            selectedResults = new Set(selections);
+            
+            // Update checkboxes on current page to reflect saved selections
+            selections.forEach(resultId => {
+                const checkbox = document.getElementById('checkbox-' + resultId);
+                const card = document.getElementById('result-card-' + resultId);
+                if (checkbox && card) {
+                    checkbox.checked = true;
+                    card.classList.add('selected');
+                }
+            });
+            
+            // Update batch controls to reflect saved selections
+            updateBatchControls();
+        } catch (e) {
+            console.error('Error loading saved selections:', e);
+            selectedResults = new Set();
+        }
+    }
+}
+
+// Save selections to localStorage
+function saveSelections() {
+    localStorage.setItem('allocation_selections', JSON.stringify(Array.from(selectedResults)));
+}
+
+// Clear saved selections
+function clearSavedSelections() {
+    localStorage.removeItem('allocation_selections');
+    selectedResults.clear();
+}
+
 // Enhanced image modal function
 function openImageModal(originalUrl, resultId) {
     currentOriginalUrl = originalUrl;
@@ -1061,6 +1099,9 @@ function toggleResultSelection(resultId) {
     
     updateBatchControls();
     
+    // Save selections to localStorage for persistence across pages
+    saveSelections();
+    
     // If no results are selected, reset the allocation panel
     if (selectedResults.size === 0) {
         resetAllocationPanel();
@@ -1078,6 +1119,7 @@ function selectAllResults() {
         }
     });
     updateBatchControls();
+    saveSelections(); // Save selections to localStorage
 }
 
 function clearSelection() {
@@ -1092,6 +1134,7 @@ function clearSelection() {
     // Reset allocation panel to default state
     resetAllocationPanel();
     updateBatchControls();
+    clearSavedSelections(); // Clear saved selections from localStorage
 }
 
 function resetAllocationPanel() {
@@ -1224,5 +1267,31 @@ function generateSmartAllocationForm() {
         </div>
     `;
 }
+
+// Clear selections after successful allocation
+function clearSelectionsAfterAllocation() {
+    clearSavedSelections();
+    selectedResults.clear();
+    
+    // Uncheck all checkboxes on current page
+    const checkboxes = document.querySelectorAll('.result-checkbox');
+    checkboxes.forEach(checkbox => {
+        checkbox.checked = false;
+        const resultId = checkbox.id.replace('checkbox-', '');
+        const card = document.getElementById('result-card-' + resultId);
+        if (card) {
+            card.classList.remove('selected');
+        }
+    });
+    
+    // Reset allocation panel
+    resetAllocationPanel();
+    updateBatchControls();
+}
+
+// Initialize page - load saved selections when page loads
+document.addEventListener('DOMContentLoaded', function() {
+    loadSavedSelections();
+});
 </script>
 {% endblock %}
