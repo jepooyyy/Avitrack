@@ -940,6 +940,26 @@ function confirmDeleteResult(resultId, imageTitle) {
     new bootstrap.Modal(document.getElementById('deleteModal')).show();
 }
 
+// Mobile detection function
+function isMobileView() {
+    // Check multiple conditions for mobile detection
+    const isSmallScreen = window.innerWidth <= 991;
+    const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const isMobileViewport = window.matchMedia('(max-width: 991px)').matches;
+    
+    // Debug logging (remove in production)
+    console.log('Mobile Detection:', {
+        innerWidth: window.innerWidth,
+        isSmallScreen: isSmallScreen,
+        isMobileDevice: isMobileDevice,
+        isMobileViewport: isMobileViewport,
+        finalResult: isSmallScreen || isMobileDevice || isMobileViewport
+    });
+    
+    // Return true if any mobile condition is met
+    return isSmallScreen || isMobileDevice || isMobileViewport;
+}
+
 // Batch selection functions
 function toggleResultSelection(resultId) {
     const checkbox = document.getElementById('checkbox-' + resultId);
@@ -951,7 +971,7 @@ function toggleResultSelection(resultId) {
         
         // Auto-scroll to allocation panel on mobile when a single result is selected
         setTimeout(() => {
-            if (selectedResults.size === 1 && window.innerWidth <= 991) {
+            if (selectedResults.size === 1 && isMobileView()) {
                 const allocationPanel = document.getElementById('allocation-panel');
                 if (allocationPanel) {
                     allocationPanel.scrollIntoView({ 
@@ -1053,7 +1073,7 @@ function smartAllocate() {
     // Auto-scroll to allocation panel on mobile devices
     setTimeout(() => {
         const allocationPanel = document.getElementById('allocation-panel');
-        if (allocationPanel && window.innerWidth <= 991) {
+        if (allocationPanel && isMobileView()) {
             allocationPanel.scrollIntoView({ 
                 behavior: 'smooth', 
                 block: 'start' 
