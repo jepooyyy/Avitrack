@@ -41,6 +41,8 @@ urlpatterns = [
     path("sites/<uuid:site_id>/years/create/", views.year_create, name="year_create"),
     path("sites/<uuid:site_id>/years/<int:year>/", views.year_detail, name="year_detail"),
     path("sites/<uuid:site_id>/years/<int:year>/edit/", views.year_edit, name="year_edit"),
+    path("sites/<uuid:site_id>/years/<int:year>/archive/", views.year_archive, name="year_archive"),
+    path("sites/<uuid:site_id>/years/<int:year>/restore/", views.year_restore, name="year_restore"),
     path("sites/<uuid:site_id>/years/<int:year>/delete/", views.year_delete, name="year_delete"),
 
     # Month management (card-based)
@@ -48,6 +50,8 @@ urlpatterns = [
     path("sites/<uuid:site_id>/years/<int:year>/months/create/", views.month_create, name="month_create"),
     path("sites/<uuid:site_id>/years/<int:year>/months/<int:month>/", views.month_detail, name="month_detail"),
     path("sites/<uuid:site_id>/years/<int:year>/months/<int:month>/edit/", views.month_edit, name="month_edit"),
+    path("sites/<uuid:site_id>/years/<int:year>/months/<int:month>/archive/", views.month_archive, name="month_archive"),
+    path("sites/<uuid:site_id>/years/<int:year>/months/<int:month>/restore/", views.month_restore, name="month_restore"),
     path("sites/<uuid:site_id>/years/<int:year>/months/<int:month>/delete/", views.month_delete, name="month_delete"),
 
     # Census management (tabular)

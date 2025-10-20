@@ -8,9 +8,9 @@ import os
 from django.contrib.auth import get_user_model
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils import timezone
 from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
-from django.utils import timezone
 
 from apps.common.mixins.optimizable_image import OptimizableImageMixin
 
@@ -214,8 +214,8 @@ class Site(OptimizableImageMixin):
         super().save(*args, **kwargs)
 
     def get_years_with_census(self):
-        """Get all years that have census data for this site"""
-        return CensusYear.objects.filter(site=self).order_by('-year')
+        """Get all years that have census data for this site (oldest first by default)."""
+        return CensusYear.objects.filter(site=self).order_by('year')
     
     def archive(self, user=None):
         """Archive this site"""
@@ -247,12 +247,13 @@ class CensusYear(models.Model):
 
     is_archived = models.BooleanField(default=False, help_text="Archive year instead of deleting")
     archived_at = models.DateTimeField(null=True, blank=True)
+    archived_by = models.ForeignKey('users.User', on_delete=models.SET_NULL, null=True, blank=True, help_text="User who archived this year")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         app_label = "locations"
-        ordering = ["-year"]
+        ordering = ["year"]
         unique_together = ["site", "year"]
         verbose_name = "Census Year"
         verbose_name_plural = "Census Years"
@@ -271,6 +272,21 @@ class CensusYear(models.Model):
         self.total_birds_recorded = sum(month.total_birds_recorded for month in months)
         self.total_species_recorded = sum(month.total_species_recorded for month in months)
         self.save(update_fields=['total_census_count', 'total_birds_recorded', 'total_species_recorded', 'updated_at'])
+
+    def archive(self, user=None):
+        """Archive this year"""
+        self.is_archived = True
+        self.archived_at = timezone.now()
+        if user:
+            self.archived_by = user
+        self.save()
+    
+    def restore(self):
+        """Restore this year from archive"""
+        self.is_archived = False
+        self.archived_at = None
+        self.archived_by = None
+        self.save()
 
 
 class CensusMonth(models.Model):
@@ -293,6 +309,7 @@ class CensusMonth(models.Model):
 
     is_archived = models.BooleanField(default=False, help_text="Archive month instead of deleting")
     archived_at = models.DateTimeField(null=True, blank=True)
+    archived_by = models.ForeignKey('users.User', on_delete=models.SET_NULL, null=True, blank=True, help_text="User who archived this month")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -308,7 +325,7 @@ class CensusMonth(models.Model):
 
     def get_census_records(self):
         """Get all census records for this month"""
-        return Census.objects.filter(month=self).order_by('-census_date')
+        return Census.objects.filter(month=self).order_by('census_date')
 
     def update_summary(self):
         """Update summary statistics for this month"""
@@ -317,6 +334,21 @@ class CensusMonth(models.Model):
         self.total_birds_recorded = sum(census.total_birds for census in census_records)
         self.total_species_recorded = sum(census.total_species for census in census_records)
         self.save(update_fields=['total_census_count', 'total_birds_recorded', 'total_species_recorded', 'updated_at'])
+
+    def archive(self, user=None):
+        """Archive this month"""
+        self.is_archived = True
+        self.archived_at = timezone.now()
+        if user:
+            self.archived_by = user
+        self.save()
+    
+    def restore(self):
+        """Restore this month from archive"""
+        self.is_archived = False
+        self.archived_at = None
+        self.archived_by = None
+        self.save()
 
 
 class Census(models.Model):
@@ -361,7 +393,7 @@ class Census(models.Model):
 
     class Meta:
         app_label = "locations"
-        ordering = ["-census_date"]
+        ordering = ["census_date"]
         unique_together = ["month", "census_date"]
         verbose_name = "Census"
         verbose_name_plural = "Census Records"

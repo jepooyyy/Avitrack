@@ -124,7 +124,7 @@ def site_detail(request, site_id):
     view_type = request.GET.get('view', 'card')  # Default: card view
     
     # Get sorting parameter
-    sort_by = request.GET.get('sort', '-year')  # Default: newest first
+    sort_by = request.GET.get('sort', 'year')  # Default: oldest first
     
     # Validate view type parameter
     valid_views = ['card', 'list']
@@ -145,7 +145,7 @@ def site_detail(request, site_id):
         '-created_at': '-created_at',
     }
     
-    sort_field = valid_sorts.get(sort_by, '-year')
+    sort_field = valid_sorts.get(sort_by, 'year')
     years = site.get_years_with_census().order_by(sort_field)
 
     context = {
@@ -388,6 +388,40 @@ def year_edit(request, site_id, year):
 
 
 @login_required
+def year_archive(request, site_id, year):
+    """Archive a census year"""
+    site = get_object_or_404(Site, id=site_id)
+    year_obj = get_object_or_404(CensusYear, site=site, year=year)
+    
+    if request.method == "POST":
+        year_obj.archive(user=request.user)
+        messages.success(request, f"Year {year_obj.year} archived successfully!")
+        return redirect("locations:year_detail", site_id=site.id, year=year_obj.year)
+    
+    context = {
+        "site": site,
+        "year_obj": year_obj,
+        "title": f"Archive Year: {year_obj.year}",
+    }
+    return render(request, "locations/year_confirm_archive.html", context)
+
+
+@login_required
+def year_restore(request, site_id, year):
+    """Restore an archived census year"""
+    site = get_object_or_404(Site, id=site_id)
+    year_obj = get_object_or_404(CensusYear, site=site, year=year)
+    
+    if request.method == "POST":
+        year_obj.restore()
+        messages.success(request, f"Year {year_obj.year} restored successfully!")
+        return redirect("locations:year_detail", site_id=site.id, year=year_obj.year)
+    
+    # If GET request, redirect to year detail
+    return redirect("locations:year_detail", site_id=site.id, year=year_obj.year)
+
+
+@login_required
 def year_delete(request, site_id, year):
     """Delete a census year"""
     site = get_object_or_404(Site, id=site_id)
@@ -457,7 +491,7 @@ def month_detail(request, site_id, year, month):
     month_obj = get_object_or_404(CensusMonth, year=year_obj, month=month)
     
     # Get sorting parameter
-    sort_by = request.GET.get('sort', '-census_date')  # Default: newest first
+    sort_by = request.GET.get('sort', 'census_date')  # Default: oldest first
     
     # Get view type parameter (card or list)
     view_type = request.GET.get('view', 'card')  # Default: card view
@@ -481,7 +515,7 @@ def month_detail(request, site_id, year, month):
     if view_type not in valid_views:
         view_type = 'card'
     
-    sort_field = valid_sorts.get(sort_by, '-census_date')
+    sort_field = valid_sorts.get(sort_by, 'census_date')
     census_records = month_obj.get_census_records().order_by(sort_field)
 
     context = {
@@ -523,6 +557,43 @@ def month_edit(request, site_id, year, month):
 
 
 @login_required
+def month_archive(request, site_id, year, month):
+    """Archive a census month"""
+    site = get_object_or_404(Site, id=site_id)
+    year_obj = get_object_or_404(CensusYear, site=site, year=year)
+    month_obj = get_object_or_404(CensusMonth, year=year_obj, month=month)
+    
+    if request.method == "POST":
+        month_obj.archive(user=request.user)
+        messages.success(request, f"{month_obj.get_month_display()} {year_obj.year} archived successfully!")
+        return redirect("locations:month_detail", site_id=site.id, year=year_obj.year, month=month_obj.month)
+    
+    context = {
+        "site": site,
+        "year_obj": year_obj,
+        "month_obj": month_obj,
+        "title": f"Archive {month_obj.get_month_display()} {year_obj.year}",
+    }
+    return render(request, "locations/month_confirm_archive.html", context)
+
+
+@login_required
+def month_restore(request, site_id, year, month):
+    """Restore an archived census month"""
+    site = get_object_or_404(Site, id=site_id)
+    year_obj = get_object_or_404(CensusYear, site=site, year=year)
+    month_obj = get_object_or_404(CensusMonth, year=year_obj, month=month)
+    
+    if request.method == "POST":
+        month_obj.restore()
+        messages.success(request, f"{month_obj.get_month_display()} {year_obj.year} restored successfully!")
+        return redirect("locations:month_detail", site_id=site.id, year=year_obj.year, month=month_obj.month)
+    
+    # If GET request, redirect to month detail
+    return redirect("locations:month_detail", site_id=site.id, year=year_obj.year, month=month_obj.month)
+
+
+@login_required
 def month_delete(request, site_id, year, month):
     """Delete a census month"""
     site = get_object_or_404(Site, id=site_id)
@@ -552,7 +623,7 @@ def census_list(request, site_id, year, month):
     month_obj = get_object_or_404(CensusMonth, year=year_obj, month=month)
     
     # Get sorting parameter
-    sort_by = request.GET.get('sort', '-census_date')  # Default: newest first
+    sort_by = request.GET.get('sort', 'census_date')  # Default: oldest first
     
     # Validate sort parameter to prevent injection
     valid_sorts = {
@@ -568,7 +639,7 @@ def census_list(request, site_id, year, month):
         '-created_at': '-created_at',           # Created last
     }
     
-    sort_field = valid_sorts.get(sort_by, '-census_date')
+    sort_field = valid_sorts.get(sort_by, 'census_date')
     census_records = month_obj.get_census_records().order_by(sort_field)
 
     # Calculate monthly statistics for family-grouped data display

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header bg-warning text-dark">
+                    <h4 class="mb-0">
+                        <i class="fas fa-archive me-2"></i>Archive Month
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-info">
+                        <h5><i class="fas fa-exclamation-triangle me-2"></i>Archive Confirmation</h5>
+                        <p class="mb-0">
+                            Are you sure you want to archive <strong>"{{ month_obj.get_month_display }} {{ year_obj.year }}"</strong> for site <strong>"{{ site.name }}"</strong>?
+                        </p>
+                        <hr>
+                        <p class="mb-0">
+                            <strong>What happens when you archive:</strong>
+                        </p>
+                        <ul class="mb-0">
+                            <li>The month will be hidden from the main month list</li>
+                            <li>All census data for this month will be preserved</li>
+                            <li>You can restore the month later if needed</li>
+                            <li>This is safer than deleting permanently</li>
+                        </ul>
+                    </div>
+                    
+                    <div class="d-flex gap-2">
+                        <form method="post" class="d-inline">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-warning">
+                                <i class="fas fa-archive me-2"></i>Yes, Archive Month
+                            </button>
+                        </form>
+                        <a href="{% url 'locations:month_detail' site.id year_obj.year month_obj.month %}" class="btn btn-secondary">
+                            <i class="fas fa-times me-2"></i>Cancel
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
