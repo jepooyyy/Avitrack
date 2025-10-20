@@ -12,6 +12,7 @@
     overflow: hidden;
     height: 100%;
     cursor: pointer;
+    container-type: inline-size;
 }
 
 .year-card:hover {
@@ -101,6 +102,56 @@
     top: 2rem;
     z-index: 100;
 }
+
+/* Responsive readability fixes for census cards */
+.year-number,
+.stat-value,
+.stat-label { white-space: nowrap; }
+
+.stat-value { letter-spacing: normal; line-height: 1.1; }
+
+/* Fluid typography scaling with card width */
+.year-number { font-size: clamp(1.2rem, 2.8vw + 0.8rem, 2.8rem) !important; max-width: 100% !important; }
+.year-header { padding: clamp(1rem, 1.4vw + 0.8rem, 1.8rem) !important; }
+.year-header .year-number { white-space: normal !important; word-break: break-word !important; line-height: 1.1 !important; }
+.year-card .stat-item { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.year-card .stat-value { font-size: clamp(1.1rem, 2.2vw + 0.4rem, 1.9rem) !important; max-width: 100%; }
+.year-card .stat-label { font-size: clamp(0.8rem, 1vw + 0.4rem, 1.1rem) !important; }
+.year-header small { font-size: clamp(0.72rem, 0.5vw + 0.35rem, 0.95rem) !important; }
+
+/* Adaptive inner grid */
+.year-stats .row { row-gap: .5rem; }
+.year-stats .col-4 { flex: 1 1 0; max-width: 33.333%; }
+@media (max-width: 420px) {
+    .year-stats .row { display: flex; flex-wrap: wrap; }
+    .year-stats .col-4 { flex: 0 0 50%; max-width: 50%; }
+}
+@media (max-width: 340px) {
+    .year-stats .col-4 { flex: 0 0 100%; max-width: 100%; }
+}
+
+/* Per-card container queries */
+@container (max-width: 360px) {
+    .year-header { padding: 1rem !important; }
+    .year-header .year-number { font-size: clamp(1.2rem, 6cqi, 1.6rem) !important; }
+    .year-card .stat-value { font-size: clamp(1rem, 5cqi, 1.4rem) !important; }
+    .year-card .stat-label { font-size: clamp(0.75rem, 4cqi, 1rem) !important; }
+    .year-stats .row { display: flex; flex-wrap: wrap; }
+    .year-stats .col-4 { flex: 0 0 50%; max-width: 50%; }
+}
+@container (max-width: 280px) {
+    .year-stats .col-4 { flex: 0 0 100%; max-width: 100%; }
+}
+
+@media (min-width: 768px) and (max-width: 991.98px) { /* md: 2 per row */
+    .year-number { font-size: 2.5rem; }
+    .stat-value { font-size: 1.6rem; }
+}
+@media (max-width: 767.98px) { /* sm: 1 per row for readability */
+    .year-number { font-size: 2rem; }
+    .stat-value { font-size: 1.5rem; }
+    .stat-label { font-size: 1rem; }
+}
 </style>
 {% endblock %}
 
@@ -148,12 +199,25 @@
                             </div>
                         </div>
                         <div class="col-md-4 text-end">
-                            <div class="btn-group" role="group">
+                            <link rel="stylesheet" href="{% static 'css/actions.css' %}">
+                            <style>
+                            .badges-row { margin-bottom: .75rem; }
+                            @media (max-width: 576px) { .badges-row { margin-bottom: 1rem; } }
+                            .header-actions-month { margin-top: .5rem; }
+                            @media (min-width: 768px) { .header-actions-month { margin-top: .75rem; } }
+                            </style>
+                            <div class="actions-bar actions--compact actions--icon-xs header-actions-month" role="group">
                                 <a href="{% url 'locations:month_edit' site.id year.year month.month %}" class="btn btn-outline-success">
-                                    <i class="fas fa-edit me-1"></i>Edit Month
+                                    <i class="fas fa-edit"></i> <span class="btn-label ms-2">Edit Month</span>
                                 </a>
                                 <a href="{% url 'locations:census_create' site.id year.year month.month %}" class="btn btn-success">
-                                    <i class="fas fa-plus me-1"></i>Add Census
+                                    <i class="fas fa-plus"></i> <span class="btn-label ms-2">Add Census</span>
+                                </a>
+                                <a href="{% url 'locations:month_archive' site.id year.year month.month %}" class="btn btn-outline-warning">
+                                    <i class="fas fa-archive"></i> <span class="btn-label ms-2">Archive Month</span>
+                                </a>
+                                <a href="{% url 'locations:month_delete' site.id year.year month.month %}" class="btn btn-outline-danger">
+                                    <i class="fas fa-trash"></i> <span class="btn-label ms-2">Delete Month</span>
                                 </a>
                             </div>
                         </div>
@@ -165,11 +229,11 @@
 
     <!-- Census Cards -->
     <div class="row">
-        <div class="col-12 mb-3">
+        <div class="col-12 mb-3" style="background-color: transparent !important; color: rgb(33, 37, 41) !important;">
             <div class="d-flex justify-content-between align-items-center">
                 <h3 class="mb-0">
-                    <i class="fas fa-clipboard-list text-success me-2"></i>
-                    Census Records ({{ total_census }})
+                    <i class="fas fa-clipboard-list text-success me-1"></i>
+                    Records
                 </h3>
                 
                 <!-- View Toggle and Sorting -->
@@ -232,8 +296,7 @@
                 <a href="{% url 'locations:census_detail' site.id year.year month.month census.id %}" style="text-decoration: none; color: inherit;">
                     <div class="card year-card h-100">
                         <div class="year-header">
-                            <div class="year-number">{{ census.census_date|date:"d" }}</div>
-                            <small>{{ census.census_date|date:"F Y" }}</small>
+                            <div class="year-number">{{ census.census_date|date:"M d, Y" }}</div>
                         </div>
 
                         <div class="year-stats">

@@ -4,6 +4,7 @@
 {% block title %}{{ site.name }} - Site Details{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/actions.css' %}">
 <style>
 .year-card {
     transition: transform 0.2s, box-shadow 0.2s;
@@ -12,11 +13,27 @@
     overflow: hidden;
     height: 100%;
     cursor: pointer;
+    container-type: inline-size;
 }
 
 .year-card:hover {
     transform: translateY(-3px);
     box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+}
+
+/* Spacing for badges and actions */
+.badges-row {
+    margin-bottom: 1rem;
+}
+
+.site-actions {
+    margin-top: 1rem;
+}
+
+@media (max-width: 768px) {
+    .site-actions {
+        margin-top: 1.5rem;
+    }
 }
 
 .year-header {
@@ -57,6 +74,52 @@
     letter-spacing: 0.5px;
 }
 
+/* Fluid typography and responsive design */
+.stat-value { letter-spacing: normal; line-height: 1.1; }
+
+/* Fluid typography scaling with card width */
+.year-number { font-size: clamp(1.2rem, 2.8vw + 0.8rem, 2.8rem) !important; max-width: 100% !important; }
+.year-header { padding: clamp(1rem, 1.4vw + 0.8rem, 1.8rem) !important; }
+.year-header .year-number { white-space: normal !important; word-break: break-word !important; line-height: 1.1 !important; }
+.year-card .stat-item { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.year-card .stat-value { font-size: clamp(1.1rem, 2.2vw + 0.4rem, 1.9rem) !important; max-width: 100%; }
+.year-card .stat-label { font-size: clamp(0.8rem, 1vw + 0.4rem, 1.1rem) !important; }
+.year-header small { font-size: clamp(0.72rem, 0.5vw + 0.35rem, 0.95rem) !important; }
+
+/* Adaptive inner grid */
+.year-stats .row { row-gap: .5rem; }
+.year-stats .col-4 { flex: 1 1 0; max-width: 33.333%; }
+@media (max-width: 420px) {
+    .year-stats .row { display: flex; flex-wrap: wrap; }
+    .year-stats .col-4 { flex: 0 0 50%; max-width: 50%; }
+}
+@media (max-width: 340px) {
+    .year-stats .col-4 { flex: 0 0 100%; max-width: 100%; }
+}
+
+/* Per-card container queries */
+@container (max-width: 360px) {
+    .year-header { padding: 1rem !important; }
+    .year-header .year-number { font-size: clamp(1.2rem, 6cqi, 1.6rem) !important; }
+    .year-card .stat-value { font-size: clamp(1rem, 5cqi, 1.4rem) !important; }
+    .year-card .stat-label { font-size: clamp(0.75rem, 4cqi, 1rem) !important; }
+    .year-stats .row { display: flex; flex-wrap: wrap; }
+    .year-stats .col-4 { flex: 0 0 50%; max-width: 50%; }
+}
+@container (max-width: 280px) {
+    .year-stats .col-4 { flex: 0 0 100%; max-width: 100%; }
+}
+
+@media (min-width: 768px) and (max-width: 991.98px) { /* md: 2 per row */
+    .year-number { font-size: 2.5rem; }
+    .stat-value { font-size: 1.6rem; }
+}
+@media (max-width: 767.98px) { /* sm: 1 per row for readability */
+    .year-number { font-size: 2rem; }
+    .stat-value { font-size: 1.5rem; }
+    .stat-label { font-size: 1rem; }
+}
+
 .breadcrumb {
     background: transparent;
     padding: 0;
@@ -82,6 +145,7 @@
     top: 2rem;
     z-index: 100;
 }
+
 </style>
 {% endblock %}
 
@@ -108,7 +172,7 @@
                         <div class="col-md-8">
                             <h1 class="mb-2">{{ site.name }}</h1>
                             <p class="text-muted mb-3">{{ site.description|default:"No description available" }}</p>
-                            <div class="d-flex gap-3">
+                            <div class="d-flex gap-3 badges-row">
                                 <span class="badge bg-dark">{{ site.get_site_type_display }}</span>
                                 <span class="badge bg-secondary">{{ site.get_status_display }}</span>
                                 {% if site.coordinates %}
@@ -119,27 +183,33 @@
                             </div>
                         </div>
                         <div class="col-md-4 text-end">
-                            <div class="btn-group" role="group">
+                            <div class="actions-bar actions--compact actions--icon-xs site-actions" role="group">
                                 <a href="{% url 'locations:family_grouped_view' site.id %}" class="btn btn-outline-success">
-                                    <i class="fas fa-sitemap me-1"></i>View by Family
+                                    <i class="fas fa-sitemap"></i>
+                                    <span class="btn-label ms-2">View by Family</span>
                                 </a>
                                 <a href="{% url 'locations:site_edit' site.id %}" class="btn btn-outline-success">
-                                    <i class="fas fa-edit me-1"></i>Edit Site
+                                    <i class="fas fa-edit"></i>
+                                    <span class="btn-label ms-2">Edit Site</span>
                                 </a>
                                 <a href="{% url 'locations:year_create' site.id %}" class="btn btn-success">
-                                    <i class="fas fa-plus me-1"></i>Add Year
+                                    <i class="fas fa-plus"></i>
+                                    <span class="btn-label ms-2">Add Year</span>
                                 </a>
                                 {% if not site.is_archived %}
                                 <a href="{% url 'locations:site_archive' site.id %}" class="btn btn-outline-success">
-                                    <i class="fas fa-archive me-1"></i>Archive
+                                    <i class="fas fa-archive"></i>
+                                    <span class="btn-label ms-2">Archive</span>
                                 </a>
                                 {% else %}
                                 <a href="{% url 'locations:site_restore' site.id %}" class="btn btn-outline-success">
-                                    <i class="fas fa-undo me-1"></i>Restore
+                                    <i class="fas fa-undo"></i>
+                                    <span class="btn-label ms-2">Restore</span>
                                 </a>
                                 {% endif %}
                                 <a href="{% url 'locations:site_delete' site.id %}" class="btn btn-outline-danger">
-                                    <i class="fas fa-trash me-1"></i>Delete
+                                    <i class="fas fa-trash"></i>
+                                    <span class="btn-label ms-2">Delete</span>
                                 </a>
                             </div>
                         </div>
@@ -151,11 +221,11 @@
 
     <!-- Year Cards -->
     <div class="row">
-        <div class="col-12 mb-3">
+        <div class="col-12 mb-3" style="background-color: transparent !important; color: rgb(33, 37, 41) !important;">
             <div class="d-flex justify-content-between align-items-center">
                 <h3 class="mb-0">
-                    <i class="fas fa-calendar-alt text-success me-2"></i>
-                    Census Years ({{ total_years }})
+                    <i class="fas fa-calendar-alt text-success me-1"></i>
+                    Years
                 </h3>
                 
                 <!-- View Toggle and Sorting -->
@@ -218,7 +288,6 @@
                 <div class="card year-card h-100" onclick="window.location.href='{% url 'locations:year_detail' site.id year.year %}'">
                 <div class="year-header">
                     <div class="year-number">{{ year.year }}</div>
-                    <small>Census Year</small>
                 </div>
 
                 <div class="year-stats">

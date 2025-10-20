@@ -1,0 +1,137 @@
+/* Species dropdown overflow handling */
+.form-control option {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    padding: 0.3rem 0.5rem;
+}
+
+/* Better dropdown styling for long text */
+select.form-control {
+    max-width: 100%;
+    word-wrap: break-word;
+}
+
+/* Custom dropdown styling for better readability */
+.form-control {
+    font-size: 0.9rem;
+    line-height: 1.4;
+}
+
+/* Mobile horizontal scrolling for observation form fields */
+@media (max-width: 768px) {
+    /* Enable horizontal scrolling for form rows containing species/count fields */
+    .form-row-scrollable {
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        -webkit-overflow-scrolling: touch; /* Smooth scrolling on iOS */
+        margin: 0 -15px; /* Extend to card edges */
+        padding: 0 15px;
+    }
+    
+    .form-row-scrollable .col-md-6 {
+        flex: 0 0 auto;
+        min-width: 200px;
+        margin-right: 1rem;
+    }
+    
+    /* Handle table-responsive with horizontal scrolling */
+    .form-row-scrollable.table-responsive {
+        margin: 0;
+        padding: 0;
+        border: none;
+    }
+    
+    .form-row-scrollable.table-responsive table {
+        min-width: 600px; /* Ensure table doesn't compress too much */
+    }
+    
+    .form-row-scrollable.table-responsive th,
+    .form-row-scrollable.table-responsive td {
+        white-space: nowrap;
+        min-width: 120px;
+    }
+    
+    /* Make the number column narrower */
+    .form-row-scrollable.table-responsive th:first-child,
+    .form-row-scrollable.table-responsive td:first-child {
+        min-width: 60px;
+        width: 60px;
+        text-align: center;
+    }
+    
+    /* Make the actions column narrow */
+    .form-row-scrollable.table-responsive th:last-child,
+    .form-row-scrollable.table-responsive td:last-child {
+        min-width: 80px;
+        width: 80px;
+        text-align: center;
+    }
+    
+    /* Add scroll indicators */
+    .form-row-scrollable::-webkit-scrollbar {
+        height: 4px;
+    }
+    
+    .form-row-scrollable::-webkit-scrollbar-track {
+        background: #f1f1f1;
+        border-radius: 2px;
+    }
+    
+    .form-row-scrollable::-webkit-scrollbar-thumb {
+        background: #c1c1c1;
+        border-radius: 2px;
+    }
+    
+    .form-row-scrollable::-webkit-scrollbar-thumb:hover {
+        background: #a8a8a8;
+    }
+}
+
+@media (max-width: 576px) {
+    .form-row-scrollable .col-md-6 {
+        min-width: 180px;
+        margin-right: 0.75rem;
+    }
+}
+
+/* Ensure dropdowns don't overflow their containers */
+select.form-control {
+    max-width: 100%;
+    word-wrap: break-word;
+}
+
+/* Better mobile dropdown experience */
+@media (max-width: 576px) {
+    .form-control {
+        font-size: 0.85rem;
+        padding: 0.4rem;
+    }
+    
+    .form-control option {
+        font-size: 0.8rem;
+        padding: 0.25rem 0.4rem;
+    }
+}
+.actions-bar { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; justify-content:flex-end; max-width:100%; }
+.actions-bar .btn { padding: clamp(.32rem, .45vw + .18rem, .56rem) clamp(.62rem, .85vw + .32rem, .9rem); font-size: clamp(.82rem, .2vw + .76rem, .92rem); min-height: 32px; border-radius:.4rem; white-space: nowrap; }
+@media (max-width: 992px) { .actions-bar { justify-content:flex-end; } }
+@media (max-width: 768px) { .actions-bar .btn { flex:1 1 48%; } }
+@media (max-width: 576px) { .actions-bar .btn { flex:1 1 100%; white-space: normal; } }
+
+/* Compact variant for dense headers */
+.actions--compact .btn { padding: clamp(.28rem, .4vw + .16rem, .5rem) clamp(.55rem, .8vw + .3rem, .85rem); min-height: 30px; font-size: clamp(.81rem, .18vw + .74rem, .9rem); }
+
+/* Icon-only mode on very small screens: keep buttons minimal on the right */
+.actions--icon-xs .btn .btn-label { display:inline; }
+@media (max-width: 576px) {
+  .actions--icon-xs { gap:.35rem; }
+  .actions--icon-xs .btn { 
+    padding:0; width: 40px; height: 40px; min-height: 40px; 
+    display:inline-flex; align-items:center; justify-content:center; 
+    font-size:1rem; flex:0 0 auto; border-radius:.5rem;
+  }
+  .actions--icon-xs .btn .btn-label { display:none; }
+}
+

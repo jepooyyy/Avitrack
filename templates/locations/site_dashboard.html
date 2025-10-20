@@ -119,36 +119,51 @@
             <li class="breadcrumb-item">
                 <a href="{% url 'home' %}">Home</a>
             </li>
-            <li class="breadcrumb-item active">Site Management Dashboard</li>
+            <li class="breadcrumb-item active">Site Management</li>
         </ol>
     </nav>
 
     <!-- Page Header -->
     <div class="row mb-4">
         <div class="col-12">
-            <div class="d-flex justify-content-between align-items-start mb-3">
+            <div class="d-flex justify-content-between align-items-start mb-3 header-row">
                 <div>
                     <h2 class="mb-2">
                         <i class="fas fa-map-marker-alt text-primary me-2"></i>
-                        Site Management Dashboard
+                        Site Management
                     </h2>
                     <p class="text-muted mb-0">Manage wildlife monitoring sites and their census data</p>
                 </div>
                 
                 <!-- Quick Actions -->
                 {% if user.role in 'ADMIN,SUPERADMIN' %}
-                <div class="btn-group" role="group">
+                <link rel="stylesheet" href="{% static 'css/actions.css' %}">
+                <style>
+                /* Add breathing room between title/description and actions on mobile */
+                .header-actions { margin-top: .25rem; }
+                @media (max-width: 992px) { .header-actions { margin-top: .75rem; } }
+                @media (max-width: 768px) { .header-actions { margin-top: 1rem; } }
+                @media (max-width: 576px) { .header-actions { margin-top: 1.25rem; } }
+                /* Add a gap between the title block and the actions column */
+                .header-row { gap: 1rem; column-gap: 1rem; }
+                @media (min-width: 768px) { .header-row { gap: 1.25rem; column-gap: 1.25rem; } }
+                @media (min-width: 992px) { .header-row { gap: 2rem; column-gap: 2rem; } }
+                /* Optional padding on the actions grouping for clearer separation */
+                .header-actions { padding-left: .5rem; }
+                @media (min-width: 992px) { .header-actions { padding-left: 1rem; } }
+                </style>
+                <div class="actions-bar actions--compact actions--icon-xs header-actions" role="group">
                     <a href="{% url 'locations:import_export_hub' %}" class="btn btn-outline-primary">
-                        <i class="fas fa-file-import me-2"></i>Import/Export Data
+                        <i class="fas fa-file-import"></i> <span class="btn-label ms-2">Import/Export Data</span>
                     </a>
                     <a href="{% url 'locations:census_totals' %}" class="btn btn-outline-success">
-                        <i class="fas fa-chart-bar me-2"></i>View Totals
+                        <i class="fas fa-chart-bar"></i> <span class="btn-label ms-2">View Totals</span>
                     </a>
                     <a href="{% url 'locations:site_archived_list' %}" class="btn btn-outline-secondary">
-                        <i class="fas fa-archive me-2"></i>Archived Sites
+                        <i class="fas fa-archive"></i> <span class="btn-label ms-2">Archived Sites</span>
                     </a>
                     <a href="{% url 'locations:site_create' %}" class="btn btn-primary">
-                        <i class="fas fa-plus me-2"></i>New Site
+                        <i class="fas fa-plus"></i> <span class="btn-label ms-2">New Site</span>
                     </a>
                 </div>
                 {% else %}
@@ -209,8 +224,8 @@
         <div class="col-12 mb-3">
             <div class="d-flex justify-content-between align-items-center">
                 <h3 class="mb-0">
-                    <i class="fas fa-map-marker-alt text-primary me-2"></i>
-                    Sites ({{ total_sites }})
+                    <i class="fas fa-map-marker-alt text-primary me-1"></i>
+                    Sites
                 </h3>
                 
                 <!-- View Toggle and Sorting -->
@@ -229,7 +244,7 @@
                     
                     <!-- Sorting Dropdown -->
                     <div class="dropdown">
-                        <button class="btn btn-outline-primary btn-sm dropdown-toggle" type="button" id="sortDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                        <button class="btn btn-outline-success btn-sm dropdown-toggle" type="button" id="sortDropdown" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="fas fa-sort me-1"></i>Sort
                         </button>
                         <ul class="dropdown-menu" aria-labelledby="sortDropdown">
@@ -424,9 +439,6 @@
     </div>
 </div>
 
-<a href="{% url 'locations:site_create' %}" class="btn btn-primary create-btn" title="Create New Site">
-    <i class="fas fa-plus"></i>
-</a>
 {% endblock %}
 
 
