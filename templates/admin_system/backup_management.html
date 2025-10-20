@@ -1,274 +1,244 @@
 {% extends 'admin_system/base.html' %}
+{% load static %}
 
 {% block title %}Backup Management - AVICAST{% endblock %}
 
-{% block content %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/unified-mini-cards.css' %}">
 <style>
-/* Mobile-friendly file browser styles */
+/* Consistent backup management styling */
+.backup-summary-cards {
+    margin-bottom: 2rem;
+}
+
+.backup-summary-cards .card {
+    border: none;
+    border-radius: 0.75rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.backup-summary-cards .card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+}
+
+.backup-summary-cards .card-body {
+    padding: 1.5rem;
+}
+
+.backup-summary-cards h4 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+}
+
+.backup-summary-cards p {
+    margin-bottom: 0;
+    opacity: 0.9;
+}
+
+.backup-summary-cards i {
+    font-size: 2rem;
+    opacity: 0.8;
+}
+
+/* Action buttons styling */
+.backup-actions {
+    margin-bottom: 2rem;
+}
+
+.backup-actions .btn {
+    border-radius: 0.5rem;
+    font-weight: 600;
+    padding: 0.75rem 1.5rem;
+    transition: all 0.2s ease;
+}
+
+.backup-actions .btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+/* Table styling */
+.backup-table {
+    border-radius: 0.75rem;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.backup-table .card-header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border: none;
+    padding: 1rem 1.5rem;
+}
+
+.backup-table .card-header h5 {
+    margin: 0;
+    font-weight: 600;
+}
+
+.backup-table .table {
+    margin: 0;
+}
+
+.backup-table .table th {
+    border-top: none;
+    font-weight: 600;
+    color: #495057;
+    padding: 1rem 0.75rem;
+}
+
+.backup-table .table td {
+    padding: 0.75rem;
+    vertical-align: middle;
+}
+
+.backup-table .btn-group-sm .btn {
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.25rem;
+}
+
+/* Instructions card styling */
+.instructions-card {
+    border-radius: 0.75rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.instructions-card .card-header {
+    background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+    color: white;
+    border: none;
+    padding: 1rem 1.5rem;
+}
+
+.instructions-card .card-header h5 {
+    margin: 0;
+    font-weight: 600;
+}
+
+.instructions-card h6 {
+    color: #495057;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+}
+
+.instructions-card .alert {
+    border-radius: 0.5rem;
+    border: none;
+}
+
+/* Mobile responsive adjustments */
 @media (max-width: 768px) {
-    .file-browser-btn {
-        font-size: 0.9rem;
-        padding: 0.5rem 1rem;
-    }
-    
-    .file-browser-info {
-        font-size: 0.85rem;
-        padding: 0.5rem;
-    }
-    
-    .quick-copy-buttons {
+    .backup-actions .d-flex {
         flex-direction: column;
+        gap: 0.75rem;
     }
     
-    .quick-copy-buttons .btn {
-        margin-bottom: 0.25rem;
-        text-align: left;
-    }
-    
-    /* Mobile-friendly backup buttons */
-    .d-flex.gap-3 {
-        flex-direction: column;
-        gap: 0.75rem !important;
+    .backup-actions .btn {
         width: 100%;
-    }
-    
-    .d-flex.gap-3 .btn {
-        width: 100%;
-        font-size: 1.1rem;
         padding: 1rem 1.5rem;
-        border-radius: 12px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-        transition: all 0.3s ease;
-        position: relative;
-        overflow: hidden;
+        font-size: 1rem;
     }
     
-    .d-flex.gap-3 .btn:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
-    }
-    
-    .d-flex.gap-3 .btn:active {
-        transform: translateY(0);
-        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-    }
-    
-    /* Mobile-specific button colors */
-    .d-flex.gap-3 .btn-success {
-        background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
-        border: none;
-        color: white;
-    }
-    
-    .d-flex.gap-3 .btn-primary {
-        background: linear-gradient(135deg, #007bff 0%, #0056b3 100%);
-        border: none;
-        color: white;
-    }
-    
-    .d-flex.gap-3 .btn-outline-primary {
-        background: linear-gradient(135deg, #6c757d 0%, #495057 100%);
-        border: none;
-        color: white;
-    }
-    
-    .d-flex.gap-3 .dropdown {
-        width: 100%;
-    }
-    
-    .d-flex.gap-3 .dropdown .btn {
-        width: 100%;
-    }
-    
-    /* Button ripple effect for mobile */
-    .d-flex.gap-3 .btn::before {
-        content: '';
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        width: 0;
-        height: 0;
-        border-radius: 50%;
-        background: rgba(255, 255, 255, 0.3);
-        transform: translate(-50%, -50%);
-        transition: width 0.6s, height 0.6s;
-    }
-    
-    .d-flex.gap-3 .btn:active::before {
-        width: 300px;
-        height: 300px;
-    }
-    
-    /* Mobile-specific improvements */
-    .d-flex.gap-3 .btn i {
-        font-size: 1.2rem;
-        margin-right: 0.75rem;
-    }
-    
-    /* Better touch targets */
-    .d-flex.gap-3 .btn {
-        min-height: 56px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-    
-    /* Mobile header adjustments */
-    .d-flex.justify-content-between.align-items-center {
-        flex-direction: column;
-        align-items: stretch !important;
-        gap: 1rem;
-    }
-    
-    .d-flex.justify-content-between.align-items-center h2 {
+    .backup-summary-cards .card-body {
+        padding: 1rem;
         text-align: center;
-        margin-bottom: 0;
     }
-}
-
-/* File browser animations */
-.file-selected {
-    animation: fileSelected 0.5s ease-in-out;
-}
-
-@keyframes fileSelected {
-    0% { background-color: #d4edda; }
-    50% { background-color: #c3e6cb; }
-    100% { background-color: #d4edda; }
-}
-
-/* Directory browser styles */
-.directory-browser {
-    border: 2px dashed #007bff;
-    border-radius: 8px;
-    padding: 1rem;
-    text-align: center;
-    background-color: #f8f9fa;
-    transition: all 0.3s ease;
-}
-
-.directory-browser:hover {
-    border-color: #0056b3;
-    background-color: #e3f2fd;
-}
-
-.directory-browser.dragover {
-    border-color: #28a745;
-    background-color: #d4edda;
+    
+    .backup-summary-cards h4 {
+        font-size: 1.25rem;
+    }
+    
+    .backup-summary-cards i {
+        font-size: 1.5rem;
+        margin-bottom: 0.5rem;
+    }
 }
 </style>
+{% endblock %}
 
-<div class="container-fluid">
-    <div class="row">
-        <div class="col-12">
-            <div class="d-flex justify-content-between align-items-center mb-4">
-                <h2><i class="fas fa-database me-2"></i>Backup Management</h2>
-                <div class="d-flex gap-3">
-                    <button type="button" class="btn btn-success btn-lg px-4 py-2" onclick="showRestoreModal()">
-                        <i class="fas fa-undo me-2"></i>Restore from Backup
+{% block admin_content %}
+<!-- Backup Statistics Cards -->
+<div class="row mb-4 backup-summary-cards">
+    <div class="col-md-3 mb-3">
+        <div class="card bg-primary text-white h-100">
+            <div class="card-body text-center d-flex flex-column justify-content-center">
+                <i class="fas fa-archive mb-2"></i>
+                <h4 class="mb-1">{{ total_backups }}</h4>
+                <p class="mb-0">Total Backups</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card bg-info text-white h-100">
+            <div class="card-body text-center d-flex flex-column justify-content-center">
+                <i class="fas fa-hdd mb-2"></i>
+                <h4 class="mb-1">{{ total_size_mb }} MB</h4>
+                <p class="mb-0">Total Size</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card bg-success text-white h-100">
+            <div class="card-body text-center d-flex flex-column justify-content-center">
+                <i class="fas fa-folder mb-2"></i>
+                <h6 class="mb-1">Backup Location</h6>
+                <div class="input-group input-group-sm">
+                    <input type="text" class="form-control" id="backupLocation" value="{{ backup_dir }}" readonly>
+                    <button class="btn btn-outline-light" type="button" onclick="changeBackupLocation()">
+                        <i class="fas fa-folder-open"></i>
                     </button>
-                    <button type="button" class="btn btn-primary btn-lg px-4 py-2" onclick="createBackup('full')">
-                        <i class="fas fa-plus me-2"></i>Create Full Backup
-                    </button>
-                    <div class="dropdown">
-                        <button type="button" class="btn btn-outline-primary btn-lg px-3 py-2 dropdown-toggle" data-bs-toggle="dropdown">
-                            <i class="fas fa-ellipsis-v"></i>
-                        </button>
-                        <ul class="dropdown-menu">
-                            <li><a class="dropdown-item" href="#" onclick="createBackup('database')">
-                                <i class="fas fa-database me-2"></i>Database Only
-                            </a></li>
-                            <li><a class="dropdown-item" href="#" onclick="createBackup('media')">
-                                <i class="fas fa-images me-2"></i>Media Files Only
-                            </a></li>
-                            <li><a class="dropdown-item" href="#" onclick="createBackup('config')">
-                                <i class="fas fa-cog me-2"></i>Configuration Only
-                            </a></li>
-                        </ul>
-                    </div>
                 </div>
             </div>
         </div>
     </div>
-
-    <!-- Backup Statistics -->
-    <div class="row mb-4">
-        <div class="col-md-3">
-            <div class="card bg-primary text-white h-100">
-                <div class="card-body d-flex flex-column">
-                    <div class="d-flex justify-content-between mb-2">
-                        <div>
-                            <h4 class="mb-0">{{ total_backups }}</h4>
-                            <p class="mb-0">Total Backups</p>
-                        </div>
-                        <div class="align-self-center">
-                            <i class="fas fa-archive fa-2x"></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card bg-info text-white h-100">
-                <div class="card-body d-flex flex-column">
-                    <div class="d-flex justify-content-between mb-2">
-                        <div>
-                            <h4 class="mb-0">{{ total_size_mb }} MB</h4>
-                            <p class="mb-0">Total Size</p>
-                        </div>
-                        <div class="align-self-center">
-                            <i class="fas fa-hdd fa-2x"></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card bg-success text-white h-100">
-                <div class="card-body d-flex flex-column">
-                    <div class="d-flex justify-content-between mb-2">
-                        <div class="flex-grow-1">
-                            <h6 class="mb-1">Backup Location</h6>
-                            <div class="input-group input-group-sm">
-                                <input type="text" class="form-control" id="backupLocation" value="{{ backup_dir }}" readonly>
-                                <button class="btn btn-outline-light" type="button" onclick="changeBackupLocation()">
-                                    <i class="fas fa-folder-open"></i>
-                                </button>
-                            </div>
-                        </div>
-                        <div class="align-self-center ms-2">
-                            <i class="fas fa-folder fa-2x"></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card bg-warning text-white h-100">
-                <div class="card-body d-flex flex-column">
-                    <div class="d-flex justify-content-between mb-2">
-                        <div>
-                            <h6 class="mb-1">Actions</h6>
-                            <button type="button" class="btn btn-light btn-sm" onclick="refreshStatus()">
-                                <i class="fas fa-sync-alt me-2"></i>Refresh
-                            </button>
-                        </div>
-                        <div class="align-self-center">
-                            <i class="fas fa-sync-alt fa-2x"></i>
-                        </div>
-                    </div>
-                </div>
+    <div class="col-md-3 mb-3">
+        <div class="card bg-warning text-white h-100">
+            <div class="card-body text-center d-flex flex-column justify-content-center">
+                <i class="fas fa-clock mb-2"></i>
+                <h6 class="mb-1">Last Backup</h6>
+                <small class="mb-0">{{ last_backup_date|default:"Never" }}</small>
             </div>
         </div>
     </div>
+</div>
+
+<!-- Action Buttons -->
+<div class="row mb-4 backup-actions">
+    <div class="col-12">
+        <div class="d-flex gap-3">
+            <button type="button" class="btn btn-success btn-lg" onclick="showRestoreModal()">
+                <i class="fas fa-undo me-2"></i>Restore from Backup
+            </button>
+            <button type="button" class="btn btn-primary btn-lg" onclick="createBackup('full')">
+                <i class="fas fa-plus me-2"></i>Create Full Backup
+            </button>
+            <div class="dropdown">
+                <button type="button" class="btn btn-outline-primary btn-lg dropdown-toggle" data-bs-toggle="dropdown">
+                    <i class="fas fa-ellipsis-v"></i>
+                </button>
+                <ul class="dropdown-menu">
+                    <li><a class="dropdown-item" href="#" onclick="createBackup('database')">
+                        <i class="fas fa-database me-2"></i>Database Only
+                    </a></li>
+                    <li><a class="dropdown-item" href="#" onclick="createBackup('media')">
+                        <i class="fas fa-images me-2"></i>Media Files Only
+                    </a></li>
+                    <li><a class="dropdown-item" href="#" onclick="createBackup('config')">
+                        <i class="fas fa-cog me-2"></i>Configuration Only
+                    </a></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
 
     <!-- Backup Files Table -->
     <div class="row">
         <div class="col-12">
-            <div class="card">
+            <div class="card backup-table">
                 <div class="card-header">
                     <h5 class="mb-0"><i class="fas fa-list me-2"></i>Backup Files</h5>
                 </div>
@@ -332,7 +302,7 @@
     <!-- Backup Instructions -->
     <div class="row mt-4">
         <div class="col-12">
-            <div class="card">
+            <div class="card instructions-card">
                 <div class="card-header">
                     <h5 class="mb-0"><i class="fas fa-info-circle me-2"></i>Backup Instructions</h5>
                 </div>
@@ -706,10 +676,6 @@ function deleteBackup(backupName) {
             alert('Delete failed: ' + error);
         });
     }
-}
-
-function refreshStatus() {
-    location.reload();
 }
 
 function showRestoreModal() {
@@ -1097,4 +1063,5 @@ function saveBackupLocation() {
     });
 }
 </script>
+
 {% endblock %}

@@ -61,11 +61,18 @@ def backup_management(request):
     total_backups = len(backup_files)
     total_size = sum(f['size_mb'] for f in backup_files)
     
+    # Get last backup date
+    last_backup_date = "Never"
+    if backup_files:
+        # backup_files is already sorted by creation time (newest first)
+        last_backup_date = backup_files[0]['created']
+    
     context = {
         'backup_files': backup_files,
         'total_backups': total_backups,
         'total_size_mb': round(total_size, 2),
         'backup_dir': str(backup_dir.absolute()),
+        'last_backup_date': last_backup_date,
         'page_title': 'Backup Management'
     }
     
