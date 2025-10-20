@@ -91,12 +91,18 @@
             width: 100vw !important;
         }
         
-        /* Make allocation panel not sticky on mobile */
+        /* Make allocation panel not sticky on mobile and move to top */
         .allocation-panel {
             position: relative;
             top: 0;
             max-height: none;
             margin-top: 2rem;
+            order: -1; /* Move allocation panel to top on mobile */
+        }
+        
+        /* Move results list below allocation panel on mobile */
+        .results-column {
+            order: 1; /* Move results list below allocation panel on mobile */
         }
         
         /* Adjust image container height for mobile */
@@ -448,7 +454,7 @@
     <!-- Two Column Layout: Results + Allocation Panel -->
     <div class="row">
         <!-- Left Column: Results List -->
-        <div class="col-lg-8">
+        <div class="col-lg-8 results-column">
             <div class="row">
                 {% for result in ready_results %}
                 <div class="col-12 mb-4">
@@ -972,13 +978,11 @@ function toggleResultSelection(resultId) {
         // Auto-scroll to allocation panel on mobile when a single result is selected
         setTimeout(() => {
             if (selectedResults.size === 1 && isMobileView()) {
-                const allocationPanel = document.getElementById('allocation-panel');
-                if (allocationPanel) {
-                    allocationPanel.scrollIntoView({ 
-                        behavior: 'smooth', 
-                        block: 'start' 
-                    });
-                }
+                // On mobile, allocation panel is at the top, so scroll to top
+                window.scrollTo({ 
+                    top: 0, 
+                    behavior: 'smooth' 
+                });
             }
         }, 100);
     } else {
@@ -1072,11 +1076,11 @@ function smartAllocate() {
     
     // Auto-scroll to allocation panel on mobile devices
     setTimeout(() => {
-        const allocationPanel = document.getElementById('allocation-panel');
-        if (allocationPanel && isMobileView()) {
-            allocationPanel.scrollIntoView({ 
-                behavior: 'smooth', 
-                block: 'start' 
+        if (isMobileView()) {
+            // On mobile, allocation panel is at the top, so scroll to top
+            window.scrollTo({ 
+                top: 0, 
+                behavior: 'smooth' 
             });
         }
     }, 100);
