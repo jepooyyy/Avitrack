@@ -297,6 +297,15 @@ class ProcessingResult(models.Model):
         return self.detected_species
 
     @property
+    def final_species_display(self):
+        """Get final species classification in display format"""
+        if self.is_overridden and self.overridden_species:
+            # For overridden species, get the display name from choices
+            return dict(EgretSpecies.choices).get(self.overridden_species, self.overridden_species)
+        # For AI detected species, it's already a summary string, return as-is
+        return self.detected_species
+
+    @property
     def final_count(self):
         """Get final count (AI or overridden)"""
         if self.is_overridden and self.overridden_count is not None:

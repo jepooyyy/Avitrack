@@ -7,27 +7,57 @@ from django import forms
 from .models import ImageUpload, ProcessingResult, EgretSpecies
 
 
-class ImageUploadForm(forms.ModelForm):
+class MultipleFileInput(forms.ClearableFileInput):
+    """Custom widget for multiple file upload"""
+    allow_multiple_selected = True
+
+
+class MultipleFileField(forms.FileField):
+    """Custom field for multiple file upload"""
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("widget", MultipleFileInput())
+        super().__init__(*args, **kwargs)
+
+    def clean(self, data, initial=None):
+        single_file_clean = super().clean
+        if isinstance(data, (list, tuple)):
+            result = [single_file_clean(d, initial) for d in data]
+        else:
+            result = single_file_clean(data, initial)
+        return result
+
+
+class ImageUploadForm(forms.Form):
     """
-    CAPTURE Stage: Form for uploading bird images
+    CAPTURE Stage: Form for uploading bird images (supports batch upload)
     """
-    class Meta:
-        model = ImageUpload
-        fields = ["title", "image_file", "site_hint"]
-        widgets = {
-            "title": forms.TextInput(attrs={
-                "class": "form-control",
-                "placeholder": "Brief description of the image"
-            }),
-            "image_file": forms.FileInput(attrs={
-                "class": "form-control",
-                "accept": "image/jpeg,image/jpg,image/png"
-            }),
-            "site_hint": forms.TextInput(attrs={
-                "class": "form-control",
-                "placeholder": "Optional: Site location for easier allocation"
-            }),
-        }
+    title = forms.CharField(
+        max_length=200,
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            "placeholder": "e.g., Field Session 2025, Morning Survey, Site A Observations"
+        }),
+        help_text="Use as the image title (single file) or prefix (multiple files)"
+    )
+    
+    image_file = MultipleFileField(
+        widget=MultipleFileInput(attrs={
+            "class": "form-control",
+            "accept": "image/jpeg,image/jpg,image/png",
+            "multiple": True
+        }),
+        help_text="Select one or more images to upload"
+    )
+    
+    site_hint = forms.CharField(
+        max_length=200,
+        required=False,
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            "placeholder": "Optional: Site location for easier allocation"
+        }),
+        help_text="This helps with the Engage stage when allocating to census data"
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -75,7 +105,7 @@ class ProcessingResultOverrideForm(forms.Form):
     """
     new_species = forms.ChoiceField(
         choices=EgretSpecies.choices,
-        widget=forms.Select(attrs={"class": "form-control"}),
+        widget=forms.Select(attrs={"class": "form-select"}),
         help_text="Select the correct egret species"
     )
 
