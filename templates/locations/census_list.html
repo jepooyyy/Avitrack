@@ -113,7 +113,8 @@
                 <p class="mb-0">{{ site.name }} - Census Records</p>
             </div>
             <div class="col-md-6 text-end">
-                <div class="btn-group" role="group">
+                <link rel="stylesheet" href="{% static 'css/actions.css' %}">
+                <div class="month-actions actions-bar actions--compact" role="group">
                     {% if user.role in 'ADMIN,SUPERADMIN' %}
                     <a href="{% url 'locations:import_export_hub' %}" class="btn btn-outline-success btn-sm" title="Import historical data">
                         <i class="fas fa-file-import me-1"></i>Import Data
@@ -122,7 +123,7 @@
                         <i class="fas fa-chart-bar me-1"></i>View Totals
                     </a>
                     {% endif %}
-                    <a href="{% url 'locations:census_create' site.id year.year month.month %}" class="btn btn-success btn-sm">
+                    <a href="{% url 'locations:census_create' site.id year.year month.month %}" class="btn btn-success">
                         <i class="fas fa-plus me-2"></i>Add Census Record
                     </a>
                 </div>
