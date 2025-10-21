@@ -17,6 +17,7 @@ from django.views.decorators.http import require_http_methods
 from apps.locations.models import Site
 from .models import FieldWorkSchedule, WeatherForecast
 from .weather_service import get_field_work_optimizer, get_weather_service
+from .fieldwork_alert_service import get_fieldwork_alert_service
 
 logger = logging.getLogger(__name__)
 
@@ -159,19 +160,193 @@ def fetch_weather(request):
                 )
                 saved_count += 1
 
+            # Create weather alerts based on forecast data
+            # Create weather alerts using the new fieldwork-focused service
+            alert_service = get_fieldwork_alert_service()
+            alerts_created = alert_service.create_fieldwork_alerts(site, forecast_items)
+            
+            # Clean up expired alerts
+            expired_count = alert_service.cleanup_expired_alerts()
+
             return JsonResponse(
                 {
                     "success": True,
-                    "message": f"Weather data fetched successfully from {api_source}. Saved {saved_count} forecast records.",
+                    "message": f"Weather data fetched successfully from {api_source}. Saved {saved_count} forecast records. Created {len(alerts_created)} alerts.",
                     "data": weather_data,
+                    "alerts_created": len(alerts_created),
+                    "expired_alerts_cleaned": expired_count,
                 }
             )
 
         else:
-            return JsonResponse({"error": "Failed to fetch weather data"})
+            # API failed - try to return cached data
+            logger.warning(f"Weather API failed for site {site_id}, attempting to return cached data")
+            
+            # Get recent cached forecasts for this site
+            cached_forecasts = WeatherForecast.objects.filter(
+                site=site,
+                forecast_date__gte=timezone.now().date()
+            ).order_by("forecast_date", "forecast_time")[:48]  # Next 48 hours
+            
+            if cached_forecasts.exists():
+                # Convert cached data to API format
+                cached_data = {
+                    "forecast": [],
+                    "daily": [],
+                    "cached": True,
+                    "last_updated": cached_forecasts.first().created_at.isoformat() if cached_forecasts.exists() else None
+                }
+                
+                for forecast in cached_forecasts:
+                    cached_data["forecast"].append({
+                        "datetime": f"{forecast.forecast_date}T{forecast.forecast_time.strftime('%H:%M')}",
+                        "temperature": forecast.temperature,
+                        "humidity": forecast.humidity,
+                        "wind_speed": forecast.wind_speed,
+                        "wind_direction": forecast.wind_direction,
+                        "precipitation": forecast.precipitation,
+                        "precipitation_probability": forecast.precipitation_probability,
+                        "pressure": forecast.pressure,
+                        "weather_code": forecast.weather_code,
+                        "cloud_cover": forecast.cloud_cover,
+                        "weather_condition": forecast.weather_condition,
+                        "visibility": forecast.visibility,
+                    })
+                
+                return JsonResponse({
+                    "success": True,
+                    "message": f"Using cached weather data (last updated: {cached_data['last_updated']}). API unavailable.",
+                    "data": cached_data,
+                    "cached": True
+                })
+            else:
+                return JsonResponse({
+                    "error": "Failed to fetch weather data and no cached data available",
+                    "cached": False
+                })
 
     except Exception as e:
         logger.error(f"Weather fetch error: {str(e)}")
+        return JsonResponse({"error": str(e)}, status=500)
+
+
+@login_required
+@csrf_exempt
+@require_http_methods(["GET"])
+def get_cached_weather(request):
+    """Get cached weather data for offline viewing"""
+    try:
+        site_id = request.GET.get("site_id")
+        days = int(request.GET.get("days", 7))  # Default to 7 days
+        
+        if site_id:
+            site = get_object_or_404(Site, id=site_id)
+            forecasts = WeatherForecast.objects.filter(
+                site=site,
+                forecast_date__gte=timezone.now().date(),
+                forecast_date__lte=timezone.now().date() + timedelta(days=days-1)
+            ).order_by("forecast_date", "forecast_time")
+        else:
+            # Get all sites' cached data
+            forecasts = WeatherForecast.objects.filter(
+                forecast_date__gte=timezone.now().date(),
+                forecast_date__lte=timezone.now().date() + timedelta(days=days-1)
+            ).select_related("site").order_by("site__name", "forecast_date", "forecast_time")
+        
+        # Group by site and date
+        cached_data = {}
+        for forecast in forecasts:
+            site_name = forecast.site.name
+            date_str = forecast.forecast_date.strftime("%Y-%m-%d")
+            
+            if site_name not in cached_data:
+                cached_data[site_name] = {}
+            if date_str not in cached_data[site_name]:
+                cached_data[site_name][date_str] = []
+            
+            cached_data[site_name][date_str].append({
+                "time": forecast.forecast_time.strftime("%H:%M"),
+                "temperature": forecast.temperature,
+                "humidity": forecast.humidity,
+                "wind_speed": forecast.wind_speed,
+                "wind_direction": forecast.wind_direction,
+                "precipitation": forecast.precipitation,
+                "precipitation_probability": forecast.precipitation_probability,
+                "pressure": forecast.pressure,
+                "weather_code": forecast.weather_code,
+                "cloud_cover": forecast.cloud_cover,
+                "weather_condition": forecast.weather_condition,
+                "visibility": forecast.visibility,
+                "last_updated": forecast.created_at.isoformat()
+            })
+        
+        return JsonResponse({
+            "success": True,
+            "data": cached_data,
+            "total_records": forecasts.count(),
+            "date_range": {
+                "from": timezone.now().date().isoformat(),
+                "to": (timezone.now().date() + timedelta(days=days-1)).isoformat()
+            }
+        })
+        
+    except Exception as e:
+        logger.error(f"Cached weather error: {str(e)}")
+        return JsonResponse({"error": str(e)}, status=500)
+
+
+@login_required
+@csrf_exempt
+@require_http_methods(["POST"])
+def create_weather_alert(request):
+    """Create a manual weather alert"""
+    try:
+        data = json.loads(request.body)
+        
+        # Extract alert data
+        title = data.get("title")
+        description = data.get("description")
+        alert_type = data.get("alert_type", "GENERAL")
+        severity = data.get("severity", "MEDIUM")
+        site_ids = data.get("site_ids", [])
+        valid_from = data.get("valid_from")
+        valid_until = data.get("valid_until")
+        
+        # Validate required fields
+        if not title or not description:
+            return JsonResponse({"error": "Title and description are required"}, status=400)
+        
+        # Parse dates
+        try:
+            valid_from_dt = datetime.fromisoformat(valid_from) if valid_from else timezone.now()
+            valid_until_dt = datetime.fromisoformat(valid_until) if valid_until else timezone.now() + timedelta(hours=24)
+        except ValueError:
+            return JsonResponse({"error": "Invalid date format"}, status=400)
+        
+        # Create alert
+        alert = WeatherAlert.objects.create(
+            title=title,
+            description=description,
+            alert_type=alert_type,
+            severity=severity,
+            valid_from=valid_from_dt,
+            valid_until=valid_until_dt,
+            source="Manual - AVICAST User"
+        )
+        
+        # Add sites if provided
+        if site_ids:
+            sites = Site.objects.filter(id__in=site_ids)
+            alert.sites.set(sites)
+        
+        return JsonResponse({
+            "success": True,
+            "message": f"Weather alert '{title}' created successfully",
+            "alert_id": str(alert.id)
+        })
+        
+    except Exception as e:
+        logger.error(f"Error creating weather alert: {str(e)}")
         return JsonResponse({"error": str(e)}, status=500)
 
 
