@@ -1,15 +1,16 @@
 from django.urls import path
 
-from . import views
+from . import views, api_views
 
 app_name = "weather"
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
-    path("fetch/", views.fetch_weather, name="fetch_weather"),
-    path("optimize/", views.optimize_field_work, name="optimize_field_work"),
-    path("best-days/", views.best_days, name="best_days"),
-    path("daily-summary/", views.daily_summary, name="daily_summary"),
+    path("fetch/", api_views.fetch_weather, name="fetch_weather"),
+    path("cached/", api_views.get_cached_weather, name="get_cached_weather"),
+    path("optimize/", api_views.optimize_field_work, name="optimize_field_work"),
+    path("best-days/", api_views.best_days, name="best_days"),
+    path("daily-summary/", api_views.daily_summary, name="daily_summary"),
     path("forecast/", views.forecast_view, name="forecast"),
     path("forecast/<uuid:site_id>/", views.forecast_view, name="site_forecast"),
     path("schedule/", views.schedule_view, name="schedule"),
