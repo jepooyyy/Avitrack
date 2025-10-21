@@ -3,6 +3,7 @@
 {% block title %}AVICAST - Weather Dashboard{% endblock %}
 
 {% block content %}
+{% csrf_token %}
 <div class="container-fluid py-4">
     <!-- Breadcrumb -->
     <nav aria-label="breadcrumb" class="mb-4">
@@ -17,11 +18,15 @@
     <!-- Page Header -->
     <div class="row mb-4">
         <div class="col-12">
-            <h2 class="mb-2">
-                <i class="fas fa-cloud-sun text-primary me-2"></i>
-                Weather Dashboard
-            </h2>
-            <p class="text-muted">Weather monitoring and field work optimization system</p>
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <h2 class="mb-2">
+                        <i class="fas fa-cloud-sun text-primary me-2"></i>
+                        Weather Dashboard
+                    </h2>
+                    <p class="text-muted">Weather monitoring and field work optimization system</p>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -132,7 +137,7 @@
             <div class="card border-0 shadow-sm">
                 <div class="card-header bg-white border-bottom">
                     <h5 class="mb-0">
-                        <i class="fas fa-chart-line me-2"></i>Recent Weather Forecasts
+                        <i class="fas fa-chart-line me-2"></i>Upcoming Weather Forecasts
                     </h5>
                 </div>
                 <div class="card-body">
@@ -179,44 +184,272 @@
                         <p class="text-muted">Fetch weather data for sites to see forecasts here.</p>
                     </div>
                     {% endif %}
+                    
+                    <!-- Pagination for Recent Forecasts -->
+                    {% if recent_forecasts.has_other_pages %}
+                    <div class="d-flex justify-content-center mt-3">
+                        <nav aria-label="Recent forecasts pagination">
+                            <ul class="pagination pagination-sm">
+                                {% if recent_forecasts.has_previous %}
+                                    <li class="page-item">
+                                        <a class="page-link" href="?recent_page={{ recent_forecasts.previous_page_number }}&historical_page={{ historical_forecasts.number }}&alerts_page={{ active_alerts.number }}">Previous</a>
+                                    </li>
+                                {% endif %}
+                                
+                                {% for num in recent_forecasts.paginator.page_range %}
+                                    {% if recent_forecasts.number == num %}
+                                        <li class="page-item active">
+                                            <span class="page-link">{{ num }}</span>
+                                        </li>
+                                    {% elif num > recent_forecasts.number|add:'-3' and num < recent_forecasts.number|add:'3' %}
+                                        <li class="page-item">
+                                            <a class="page-link" href="?recent_page={{ num }}&historical_page={{ historical_forecasts.number }}&alerts_page={{ active_alerts.number }}">{{ num }}</a>
+                                        </li>
+                                    {% endif %}
+                                {% endfor %}
+                                
+                                {% if recent_forecasts.has_next %}
+                                    <li class="page-item">
+                                        <a class="page-link" href="?recent_page={{ recent_forecasts.next_page_number }}&historical_page={{ historical_forecasts.number }}&alerts_page={{ active_alerts.number }}">Next</a>
+                                    </li>
+                                {% endif %}
+                            </ul>
+                        </nav>
+                    </div>
+                    {% endif %}
                 </div>
             </div>
         </div>
 
         <!-- Active Alerts -->
         <div class="col-md-4">
-            <div class="card border-0 shadow-sm">
+            <div class="card border-0 shadow-sm h-100">
                 <div class="card-header bg-white border-bottom">
                     <h5 class="mb-0">
-                        <i class="fas fa-exclamation-triangle me-2"></i>Active Alerts
+                        <i class="fas fa-exclamation-triangle me-2"></i>Active Alerts by Day
+                        {% if active_alerts %}
+                        <small class="text-muted ms-2">
+                            (Day {{ active_alerts.number }} of {{ active_alerts.paginator.count }})
+                        </small>
+                        {% endif %}
                     </h5>
                 </div>
-                <div class="card-body">
+                <div class="card-body d-flex flex-column">
                     {% if active_alerts %}
-                    <div class="list-group list-group-flush">
-                        {% for alert in active_alerts %}
-                        <div class="list-group-item">
-                            <div class="d-flex justify-content-between align-items-start">
-                                <div>
-                                    <h6 class="mb-1">{{ alert.title }}</h6>
-                                    <p class="mb-1 small text-muted">{{ alert.get_alert_type_display }}</p>
-                                    <span class="badge bg-{{ alert.severity|lower }}">{{ alert.get_severity_display }}</span>
+                    <div class="flex-grow-1">
+                        {% for day_summary in active_alerts %}
+                        <div class="mb-4" data-day-counter="{{ forloop.counter }}">
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div class="flex-grow-1">
+                                    <h6 class="mb-2 text-primary">
+                                        <i class="fas fa-calendar-day me-2"></i>{{ day_summary.date|date:"M d, Y" }}
+                                    </h6>
+                                    
+                                    <!-- Severity Summary with High Contrast -->
+                                    <div class="d-flex gap-2 align-items-center mb-2 flex-wrap">
+                                        {% if day_summary.severity_counts.CRITICAL > 0 %}
+                                        <span class="badge bg-danger text-white fs-6 px-2 py-1">
+                                            <i class="fas fa-exclamation-triangle me-1"></i>{{ day_summary.severity_counts.CRITICAL }} Critical
+                                        </span>
+                                        {% endif %}
+                                        {% if day_summary.severity_counts.HIGH > 0 %}
+                                        <span class="badge bg-warning text-dark fs-6 px-2 py-1">
+                                            <i class="fas fa-exclamation-circle me-1"></i>{{ day_summary.severity_counts.HIGH }} High
+                                        </span>
+                                        {% endif %}
+                                        {% if day_summary.severity_counts.MEDIUM > 0 %}
+                                        <span class="badge bg-info text-white fs-6 px-2 py-1">
+                                            <i class="fas fa-info-circle me-1"></i>{{ day_summary.severity_counts.MEDIUM }} Medium
+                                        </span>
+                                        {% endif %}
+                                        {% if day_summary.severity_counts.LOW > 0 %}
+                                        <span class="badge bg-success text-white fs-6 px-2 py-1">
+                                            <i class="fas fa-check-circle me-1"></i>{{ day_summary.severity_counts.LOW }} Low
+                                        </span>
+                                        {% endif %}
+                                    </div>
+                                    
+                                    <!-- Sites and Alert Types -->
+                                    <div class="mb-2">
+                                        {% if day_summary.sites %}
+                                        <small class="text-muted">
+                                            <i class="fas fa-map-marker-alt me-1"></i>
+                                            <strong>Sites:</strong> {% for site in day_summary.sites %}{{ site.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                        </small>
+                                        {% endif %}
+                                        {% if day_summary.alert_types %}
+                                        <br><small class="text-muted">
+                                            <i class="fas fa-tags me-1"></i>
+                                            <strong>Types:</strong> {% for alert_type in day_summary.alert_types %}{{ alert_type }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                        </small>
+                                        {% endif %}
+                                    </div>
                                 </div>
+                                
+                                <!-- Time Range -->
+                                <div class="text-end">
+                                    <small class="text-muted">
+                                        <i class="fas fa-clock me-1"></i>
+                                        {% if day_summary.earliest_time and day_summary.latest_time %}
+                                        {{ day_summary.earliest_time|time:"H:i" }} - {{ day_summary.latest_time|time:"H:i" }}
+                                        {% else %}
+                                        All Day
+                                        {% endif %}
+                                    </small>
+                                </div>
+                            </div>
+                            
+                            <!-- Alert Details Summary -->
+                            <div class="alert-description">
+                                <div class="small text-muted mb-2">
+                                    <strong>Total Alerts:</strong> {{ day_summary.alerts|length }} active alerts for this day
+                                </div>
+                                
+                                <!-- Show first alert description as summary -->
+                                {% if day_summary.alerts %}
+                                <div class="small text-muted" style="white-space: pre-line; line-height: 1.4;">
+                                    {{ day_summary.alerts.0.description|truncatechars:200 }}
+                                </div>
+                                {% endif %}
                             </div>
                         </div>
                         {% endfor %}
                     </div>
                     {% else %}
-                    <div class="text-center py-4">
-                        <i class="fas fa-check-circle fa-3x text-success mb-3"></i>
-                        <h5 class="text-success">No Active Alerts</h5>
-                        <p class="text-muted">All weather conditions are normal.</p>
+                    <div class="flex-grow-1 d-flex align-items-center justify-content-center">
+                        <div class="text-center py-4">
+                            <i class="fas fa-check-circle fa-3x text-success mb-3"></i>
+                            <h5 class="text-success">No Active Alerts</h5>
+                            <p class="text-muted">All weather conditions are normal.</p>
+                        </div>
+                    </div>
+                    {% endif %}
+                    
+                    <!-- Pagination for Active Alerts -->
+                    {% if active_alerts.has_other_pages %}
+                    <div class="mt-auto pt-3">
+                        <div class="d-flex justify-content-center">
+                            <nav aria-label="Active alerts pagination">
+                                <ul class="pagination pagination-sm">
+                                    {% if active_alerts.has_previous %}
+                                        <li class="page-item">
+                                            <a class="page-link" href="?recent_page={{ recent_forecasts.number }}&historical_page={{ historical_forecasts.number }}&alerts_page={{ active_alerts.previous_page_number }}">Previous</a>
+                                        </li>
+                                    {% endif %}
+                                    
+                                    {% for num in active_alerts.paginator.page_range %}
+                                        {% if active_alerts.number == num %}
+                                            <li class="page-item active">
+                                                <span class="page-link">{{ num }}</span>
+                                            </li>
+                                        {% elif num > active_alerts.number|add:'-2' and num < active_alerts.number|add:'2' %}
+                                            <li class="page-item">
+                                                <a class="page-link" href="?recent_page={{ recent_forecasts.number }}&historical_page={{ historical_forecasts.number }}&alerts_page={{ num }}">{{ num }}</a>
+                                            </li>
+                                        {% endif %}
+                                    {% endfor %}
+                                    
+                                    {% if active_alerts.has_next %}
+                                        <li class="page-item">
+                                            <a class="page-link" href="?recent_page={{ recent_forecasts.number }}&historical_page={{ historical_forecasts.number }}&alerts_page={{ active_alerts.next_page_number }}">Next</a>
+                                        </li>
+                                    {% endif %}
+                                </ul>
+                            </nav>
+                        </div>
                     </div>
                     {% endif %}
                 </div>
             </div>
         </div>
     </div>
+
+    <!-- Historical Forecasts -->
+    {% if historical_forecasts %}
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white border-bottom">
+                    <h5 class="mb-0">
+                        <i class="fas fa-history me-2"></i>Historical Weather Forecasts
+                        <small class="text-muted ms-2">(Past forecasts for reference)</small>
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="list-group list-group-flush">
+                        {% for forecast in historical_forecasts %}
+                        <div class="list-group-item">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <h6 class="mb-1">{{ forecast.site.name }}</h6>
+                                    <p class="mb-2">
+                                        <span class="badge bg-{{ forecast.weather_condition|lower }}">{{ forecast.get_weather_condition_display }}</span>
+                                        <span class="badge bg-secondary">{{ forecast.api_source }}</span>
+                                        <span class="badge bg-info">Historical</span>
+                                    </p>
+                                    <div class="row text-muted small">
+                                        <div class="col-6">
+                                            <i class="fas fa-thermometer-half me-1"></i>{{ forecast.temperature }}°C
+                                        </div>
+                                        <div class="col-6">
+                                            <i class="fas fa-wind me-1"></i>{{ forecast.wind_speed }} km/h
+                                        </div>
+                                        <div class="col-6">
+                                            <i class="fas fa-tint me-1"></i>{{ forecast.humidity }}%
+                                        </div>
+                                        <div class="col-6">
+                                            <i class="fas fa-eye me-1"></i>{{ forecast.visibility }} km
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="text-end">
+                                    <small class="text-muted">
+                                        {{ forecast.forecast_date }}<br>
+                                        {{ forecast.forecast_time|time:"H:i" }}
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    
+                    <!-- Pagination for Historical Forecasts -->
+                    {% if historical_forecasts.has_other_pages %}
+                    <div class="d-flex justify-content-center mt-3">
+                        <nav aria-label="Historical forecasts pagination">
+                            <ul class="pagination pagination-sm">
+                                {% if historical_forecasts.has_previous %}
+                                    <li class="page-item">
+                                        <a class="page-link" href="?recent_page={{ recent_forecasts.number }}&historical_page={{ historical_forecasts.previous_page_number }}&alerts_page={{ active_alerts.number }}">Previous</a>
+                                    </li>
+                                {% endif %}
+                                
+                                {% for num in historical_forecasts.paginator.page_range %}
+                                    {% if historical_forecasts.number == num %}
+                                        <li class="page-item active">
+                                            <span class="page-link">{{ num }}</span>
+                                        </li>
+                                    {% elif num > historical_forecasts.number|add:'-3' and num < historical_forecasts.number|add:'3' %}
+                                        <li class="page-item">
+                                            <a class="page-link" href="?recent_page={{ recent_forecasts.number }}&historical_page={{ num }}&alerts_page={{ active_alerts.number }}">{{ num }}</a>
+                                        </li>
+                                    {% endif %}
+                                {% endfor %}
+                                
+                                {% if historical_forecasts.has_next %}
+                                    <li class="page-item">
+                                        <a class="page-link" href="?recent_page={{ recent_forecasts.number }}&historical_page={{ historical_forecasts.next_page_number }}&alerts_page={{ active_alerts.number }}">Next</a>
+                                    </li>
+                                {% endif %}
+                            </ul>
+                        </nav>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
 
     <!-- Upcoming Schedules -->
     <div class="row mb-4">
@@ -328,16 +561,17 @@
     </div>
 </div>
 
+{% endblock %}
+
 {% block extra_js %}
 <script>
-// Use a more robust approach to prevent duplicate event listeners
+// Weather Dashboard JavaScript - Clean Implementation
 (function() {
     'use strict';
     
-    // Debug: Log to see if this runs multiple times
     console.log('Weather dashboard JavaScript loaded');
     
-    // Track if we've already initialized
+    // Prevent duplicate initialization
     if (window.weatherDashboardInitialized) {
         console.log('Weather dashboard already initialized, skipping...');
         return;
@@ -346,6 +580,8 @@
     
     // Wait for DOM to be ready
     function initWeatherDashboard() {
+        console.log('Initializing weather dashboard...');
+        
         // Helper function to show weather results in modal
         function showWeatherResults(title, content, type = 'info') {
             const modal = new bootstrap.Modal(document.getElementById('weatherResultsModal'));
@@ -368,13 +604,16 @@
         // Helper function to format weather data
         function formatWeatherData(data) {
             if (data.success) {
-                // Get the actual weather data from the nested structure
                 const weatherData = data.data || {};
                 const currentWeather = weatherData.current || {};
-                
-                return `
-                    <div class="alert alert-success">
-                        <i class="fas fa-check-circle me-2"></i>${data.message}
+                const isCached = data.cached || weatherData.cached;
+                const alertClass = isCached ? 'alert-warning' : 'alert-success';
+                const icon = isCached ? 'fas fa-database' : 'fas fa-check-circle';
+                const dataSource = isCached ? 'Cached Data' : (weatherData.api_source || 'Open-Meteo') + ' API';
+
+                let content = `
+                    <div class="alert ${alertClass}">
+                        <i class="${icon} me-2"></i>${data.message}
                     </div>
                     <div class="row">
                         <div class="col-md-6">
@@ -397,10 +636,23 @@
                     <div class="mt-3">
                         <small class="text-muted">
                             <i class="fas fa-info-circle me-1"></i>
-                            Data fetched from ${weatherData.api_source || 'Open-Meteo'} API
+                            Data from ${dataSource}
+                `;
+
+                if (isCached && weatherData.last_updated) {
+                    const lastUpdated = new Date(weatherData.last_updated);
+                    content += `
+                        <br><i class="fas fa-clock me-1"></i>
+                        Last updated: ${lastUpdated.toLocaleString()}
+                    `;
+                }
+
+                content += `
                         </small>
                     </div>
                 `;
+
+                return content;
             } else {
                 return `
                     <div class="alert alert-danger">
@@ -409,207 +661,149 @@
                 `;
             }
         }
-        
+
         // Helper function to format best days data
         function formatBestDaysData(data) {
             if (data.success && data.best_days && data.best_days.length > 0) {
                 let content = `
                     <div class="alert alert-success">
-                        <i class="fas fa-star me-2"></i>Best fieldwork days found!
+                        <i class="fas fa-check-circle me-2"></i>Found ${data.best_days.length} optimal fieldwork days
                     </div>
-                    <div class="table-responsive">
-                        <table class="table table-striped">
-                            <thead>
-                                <tr>
-                                    <th>Date</th>
-                                    <th>Score (Avg)</th>
-                                    <th>Score (Max)</th>
-                                    <th>Recommendation</th>
-                                </tr>
-                            </thead>
-                            <tbody>
+                    <div class="row">
                 `;
                 
                 data.best_days.slice(0, 5).forEach(day => {
-                    const recommendation = day.score_mean >= 80 ? 'Excellent' : 
-                                         day.score_mean >= 60 ? 'Good' : 
-                                         day.score_mean >= 40 ? 'Moderate' : 'Poor';
-                    const badgeClass = day.score_mean >= 80 ? 'success' : 
-                                     day.score_mean >= 60 ? 'primary' : 
-                                     day.score_mean >= 40 ? 'warning' : 'danger';
-                                     
+                    const date = new Date(day.date);
+                    const score = Math.round(day.score_mean);
+                    const scoreClass = score >= 80 ? 'success' : score >= 60 ? 'warning' : 'danger';
+                    
                     content += `
-                        <tr>
-                            <td>${day.date}</td>
-                            <td>${day.score_mean.toFixed(1)}</td>
-                            <td>${day.score_max.toFixed(1)}</td>
-                            <td><span class="badge bg-${badgeClass}">${recommendation}</span></td>
-                        </tr>
-                    `;
-                });
-                
-                content += `
-                            </tbody>
-                        </table>
-                    </div>
-                `;
-                return content;
-            } else {
-                return `
-                    <div class="alert alert-warning">
-                        <i class="fas fa-info-circle me-2"></i>No forecast data available to compute best days.
-                    </div>
-                `;
-            }
-        }
-        
-        // Helper function to format daily summary data
-        function formatDailySummaryData(data) {
-            if (data.success && data.daily_summaries && data.daily_summaries.length > 0) {
-                let content = `
-                    <div class="alert alert-info">
-                        <i class="fas fa-calendar-day me-2"></i>Daily weather summary for the next ${data.daily_summaries.length} days
-                    </div>
-                `;
-                
-                data.daily_summaries.forEach(day => {
-                    const recommendation = day.field_work_score_avg >= 80 ? 'Excellent' : 
-                                         day.field_work_score_avg >= 60 ? 'Good' : 
-                                         day.field_work_score_avg >= 40 ? 'Moderate' : 'Poor';
-                    const badgeClass = day.field_work_score_avg >= 80 ? 'success' : 
-                                     day.field_work_score_avg >= 60 ? 'primary' : 
-                                     day.field_work_score_avg >= 40 ? 'warning' : 'danger';
-                                     
-                    content += `
-                        <div class="card mb-3">
-                            <div class="card-header d-flex justify-content-between align-items-center">
-                                <h6 class="mb-0">${day.day_name} (${day.date})</h6>
-                                <span class="badge bg-${badgeClass}">${recommendation}</span>
-                            </div>
-                            <div class="card-body">
-                                <div class="row">
-                                    <div class="col-md-3">
-                                        <small class="text-muted">Temperature</small>
-                                        <div>${day.temperature_min}° - ${day.temperature_max}°C</div>
-                                        <small class="text-muted">Avg: ${day.temperature_avg}°C</small>
-                                    </div>
-                                    <div class="col-md-3">
-                                        <small class="text-muted">Weather</small>
-                                        <div>${day.weather_condition}</div>
-                                    </div>
-                                    <div class="col-md-3">
-                                        <small class="text-muted">Precipitation</small>
-                                        <div>${day.precipitation_total} mm</div>
-                                    </div>
-                                    <div class="col-md-3">
-                                        <small class="text-muted">Field Work Score</small>
-                                        <div>${day.field_work_score_avg}/100</div>
-                                        <small class="text-muted">Best: ${day.best_hours.join(', ')}</small>
-                                    </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="card border-${scoreClass}">
+                                <div class="card-body">
+                                    <h6 class="card-title">${date.toLocaleDateString()}</h6>
+                                    <p class="card-text">
+                                        <span class="badge bg-${scoreClass}">Score: ${score}</span>
+                                    </p>
+                                    <small class="text-muted">
+                                        Max: ${Math.round(day.score_max)} | Mean: ${Math.round(day.score_mean)}
+                                    </small>
                                 </div>
                             </div>
                         </div>
                     `;
                 });
                 
+                content += `
+                    </div>
+                    <div class="mt-3">
+                        <small class="text-muted">
+                            <i class="fas fa-info-circle me-1"></i>
+                            Analysis period: ${data.period_days} days
+                        </small>
+                    </div>
+                `;
+                
                 return content;
             } else {
                 return `
                     <div class="alert alert-warning">
-                        <i class="fas fa-info-circle me-2"></i>No daily summary data available.
+                        <i class="fas fa-exclamation-circle me-2"></i>No optimal fieldwork days found in the analysis period.
                     </div>
                 `;
             }
         }
-        
-    // Fetch weather button
-        const fetchWeatherBtn = document.getElementById('fetchWeatherBtn');
-        if (fetchWeatherBtn) {
-            fetchWeatherBtn.addEventListener('click', function() {
-        const form = document.getElementById('fetchWeatherForm');
-        const formData = new FormData(form);
-        const siteId = formData.get('site_id');
-        const siteSelect = document.getElementById('siteSelect');
-        const siteName = siteSelect.options[siteSelect.selectedIndex].text;
 
-        this.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Fetching...';
-        this.disabled = true;
-
-        fetch('{% url "weather:fetch_weather" %}', {
-            method: 'POST',
-            body: JSON.stringify({
-                site_id: siteId,
-                api_source: formData.get('api_source')
-            }),
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
-            },
-            credentials: 'same-origin'
-        })
-        .then(response => response.json())
-        .then(data => {
-                    console.log('Weather API Response:', data); // Debug log
-                    const title = data.success ? `Weather Data for ${siteName}` : 'Weather Fetch Error';
-                    const content = formatWeatherData(data);
-                    const type = data.success ? 'success' : 'error';
-                    
-                    showWeatherResults(title, content, type);
-                    
-                    // Remove automatic reload - let user manually close modal
-                    // if (data.success) {
-                    //     setTimeout(() => location.reload(), 2000);
-                    // }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-                        showWeatherResults('Weather Fetch Error', 
-                            '<div class="alert alert-danger"><i class="fas fa-exclamation-triangle me-2"></i>An error occurred while fetching weather data.</div>', 
-                            'error');
-        })
-        .finally(() => {
-            this.innerHTML = 'Fetch Weather';
-            this.disabled = false;
-            document.querySelector('[data-bs-dismiss="modal"]').click();
-        });
-    });
+        // Helper function to format daily summary data
+        function formatDailySummaryData(data) {
+            if (data.success && data.daily_summaries && data.daily_summaries.length > 0) {
+                let content = `
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>Daily weather summary for ${data.site_name}
+                    </div>
+                    <div class="row">
+                `;
+                
+                data.daily_summaries.slice(0, 7).forEach(day => {
+                    content += `
+                        <div class="col-md-6 mb-3">
+                            <div class="card">
+                                <div class="card-body">
+                                    <h6 class="card-title">${day.day_name} - ${day.date}</h6>
+                                    <p class="card-text">
+                                        <strong>Temperature:</strong> ${day.temperature_min}°C - ${day.temperature_max}°C (avg: ${day.temperature_avg}°C)<br>
+                                        <strong>Humidity:</strong> ${day.humidity_avg}%<br>
+                                        <strong>Wind:</strong> ${day.wind_speed_avg} km/h<br>
+                                        <strong>Precipitation:</strong> ${day.precipitation_total} mm
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                content += `
+                    </div>
+                    <div class="mt-3">
+                        <small class="text-muted">
+                            <i class="fas fa-info-circle me-1"></i>
+                            Showing ${Math.min(7, data.daily_summaries.length)} of ${data.daily_summaries.length} days
+                        </small>
+                    </div>
+                `;
+                
+                return content;
+            } else {
+                return `
+                    <div class="alert alert-warning">
+                        <i class="fas fa-exclamation-circle me-2"></i>No daily summary data available.
+                    </div>
+                `;
+            }
         }
 
-    // Site weather fetch buttons
-    document.querySelectorAll('.fetch-site-weather').forEach(btn => {
-        btn.addEventListener('click', function() {
-            const siteId = this.dataset.siteId;
-            const siteName = this.dataset.siteName;
-
-            if (confirm(`Fetch weather data for ${siteName}?`)) {
-                this.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Loading...';
-                this.disabled = true;
-
-        fetch('{% url "weather:fetch_weather" %}', {
-            method: 'POST',
-            body: JSON.stringify({
-                site_id: siteId,
-                api_source: 'METEO'
-            }),
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
-            },
-            credentials: 'same-origin'
-        })
+        // Get Weather button in the main form
+        const fetchWeatherForm = document.getElementById('fetchWeatherForm');
+        if (fetchWeatherForm) {
+            fetchWeatherForm.addEventListener('submit', function(event) {
+                event.preventDefault();
+                console.log('Main form submitted');
+                
+                const formData = new FormData(this);
+                const siteId = formData.get('site_id');
+                const apiSource = formData.get('api_source');
+                
+                if (!siteId) {
+                    showWeatherResults('Error', 
+                        '<div class="alert alert-danger"><i class="fas fa-exclamation-triangle me-2"></i>Please select a site.</div>', 
+                        'error');
+                    return;
+                }
+                
+                const submitBtn = this.querySelector('button[type="submit"]');
+                submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Fetching...';
+                submitBtn.disabled = true;
+                
+                fetch('{% url "weather:fetch_weather" %}', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        site_id: siteId,
+                        api_source: apiSource
+                    }),
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+                    },
+                    credentials: 'same-origin'
+                })
                 .then(response => response.json())
                 .then(data => {
-                    console.log('Site Weather API Response:', data); // Debug log
-                    const title = data.success ? `Weather Data for ${siteName}` : 'Weather Fetch Error';
+                    console.log('Main form API response:', data);
+                    const title = data.success ? 'Weather Data Fetched' : 'Weather Fetch Error';
                     const content = formatWeatherData(data);
                     const type = data.success ? 'success' : 'error';
                     
                     showWeatherResults(title, content, type);
-                    
-                    // Remove automatic reload - let user manually close modal
-                    // if (data.success) {
-                    //     setTimeout(() => location.reload(), 2000);
-                    // }
                 })
                 .catch(error => {
                     console.error('Error:', error);
@@ -618,19 +812,82 @@
                         'error');
                 })
                 .finally(() => {
-                    this.innerHTML = '<i class="fas fa-cloud-download-alt me-1"></i>Get Weather';
-                    this.disabled = false;
+                    submitBtn.innerHTML = 'Fetch Weather';
+                    submitBtn.disabled = false;
                 });
-            }
+            });
+        }
+
+        // Site weather fetch buttons
+        const fetchButtons = document.querySelectorAll('.fetch-site-weather');
+        console.log(`Found ${fetchButtons.length} fetch weather buttons`);
+        
+        fetchButtons.forEach((btn, index) => {
+            console.log(`Attaching event listener to button ${index + 1}`);
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                console.log('Get Weather button clicked');
+                
+                const siteId = this.dataset.siteId;
+                const siteName = this.dataset.siteName;
+                console.log(`Fetching weather for site: ${siteName} (${siteId})`);
+
+                if (confirm(`Fetch weather data for ${siteName}?`)) {
+                    this.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Loading...';
+                    this.disabled = true;
+
+                    fetch('{% url "weather:fetch_weather" %}', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            site_id: siteId,
+                            api_source: 'METEO'
+                        }),
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+                        },
+                        credentials: 'same-origin'
+                    })
+                    .then(response => {
+                        console.log('API Response received:', response.status);
+                        return response.json();
+                    })
+                    .then(data => {
+                        console.log('Site Weather API Response:', data);
+                        const title = data.success ? `Weather Data for ${siteName}` : 'Weather Fetch Error';
+                        const content = formatWeatherData(data);
+                        const type = data.success ? 'success' : 'error';
+                        
+                        showWeatherResults(title, content, type);
+                    })
+                    .catch(error => {
+                        console.error('Error:', error);
+                        showWeatherResults('Weather Fetch Error', 
+                            '<div class="alert alert-danger"><i class="fas fa-exclamation-triangle me-2"></i>An error occurred while fetching weather data.</div>', 
+                            'error');
+                    })
+                    .finally(() => {
+                        this.innerHTML = '<i class="fas fa-cloud-download-alt me-1"></i>Get Weather';
+                        this.disabled = false;
+                    });
+                }
             });
         });
 
         // Find Best Days buttons
-        document.querySelectorAll('.find-best-days').forEach(btn => {
-            btn.addEventListener('click', function() {
+        const bestDaysButtons = document.querySelectorAll('.find-best-days');
+        console.log(`Found ${bestDaysButtons.length} best days buttons`);
+        
+        bestDaysButtons.forEach((btn, index) => {
+            console.log(`Attaching event listener to best days button ${index + 1}`);
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                console.log('Best Days button clicked');
+                
                 const siteId = this.dataset.siteId;
                 const siteName = this.dataset.siteName;
                 const days = this.dataset.days || 30;
+                console.log(`Finding best days for site: ${siteName} (${siteId}) for ${days} days`);
 
                 this.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Computing...';
                 this.disabled = true;
@@ -644,8 +901,12 @@
                     },
                     credentials: 'same-origin'
                 })
-                .then(res => res.json())
+                .then(response => {
+                    console.log('Best Days API Response received:', response.status);
+                    return response.json();
+                })
                 .then(data => {
+                    console.log('Best Days API Response:', data);
                     const title = `Best Fieldwork Days - ${siteName}`;
                     const content = formatBestDaysData(data);
                     const type = data.success ? 'success' : 'warning';
@@ -653,24 +914,32 @@
                     showWeatherResults(title, content, type);
                 })
                 .catch(err => {
-                    console.error(err);
+                    console.error('Best Days Error:', err);
                     showWeatherResults('Best Days Error', 
                         '<div class="alert alert-danger"><i class="fas fa-exclamation-triangle me-2"></i>Failed to compute best days.</div>', 
                         'error');
                 })
                 .finally(() => {
-                    this.innerHTML = '<i class="fas fa-star me-1"></i>Find Best Days';
+                    this.innerHTML = '<i class="fas fa-star me-1"></i>Best Days';
                     this.disabled = false;
                 });
             });
         });
 
         // Daily Summary buttons
-        document.querySelectorAll('.daily-summary').forEach(btn => {
-            btn.addEventListener('click', function() {
+        const summaryButtons = document.querySelectorAll('.daily-summary');
+        console.log(`Found ${summaryButtons.length} summary buttons`);
+        
+        summaryButtons.forEach((btn, index) => {
+            console.log(`Attaching event listener to summary button ${index + 1}`);
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                console.log('Summary button clicked');
+                
                 const siteId = this.dataset.siteId;
                 const siteName = this.dataset.siteName;
                 const days = this.dataset.days || 16;
+                console.log(`Getting summary for site: ${siteName} (${siteId}) for ${days} days`);
 
                 this.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Loading...';
                 this.disabled = true;
@@ -684,26 +953,46 @@
                     },
                     credentials: 'same-origin'
                 })
-                .then(res => res.json())
+                .then(response => {
+                    console.log('Summary API Response received:', response.status);
+                    return response.json();
+                })
                 .then(data => {
+                    console.log('Summary API Response:', data);
                     const title = `Daily Weather Summary - ${siteName}`;
                     const content = formatDailySummaryData(data);
-                    const type = data.success ? 'info' : 'warning';
+                    const type = data.success ? 'success' : 'warning';
                     
                     showWeatherResults(title, content, type);
                 })
                 .catch(err => {
-                    console.error(err);
+                    console.error('Summary Error:', err);
                     showWeatherResults('Daily Summary Error', 
                         '<div class="alert alert-danger"><i class="fas fa-exclamation-triangle me-2"></i>Failed to load daily summary.</div>', 
                         'error');
                 })
                 .finally(() => {
-                    this.innerHTML = '<i class="fas fa-calendar-day me-1"></i>Daily Summary';
+                    this.innerHTML = '<i class="fas fa-calendar-day me-1"></i>Summary';
                     this.disabled = false;
+                });
+            });
         });
-    });
-});
+
+        console.log('Weather dashboard initialization complete - all event listeners attached');
+    }
+    
+    // Toggle alert description visibility - Global function
+    function toggleAlertDescription(alertId) {
+        const fullDescription = document.getElementById(`alert-full-${alertId}`);
+        const button = event.target.closest('button');
+        
+        if (fullDescription.style.display === 'none') {
+            fullDescription.style.display = 'block';
+            button.innerHTML = '<i class="fas fa-chevron-up me-1"></i>Show Less';
+        } else {
+            fullDescription.style.display = 'none';
+            button.innerHTML = '<i class="fas fa-chevron-down me-1"></i>Show More';
+        }
     }
     
     // Initialize when DOM is ready
@@ -714,5 +1003,4 @@
     }
 })();
 </script>
-{% endblock %}
 {% endblock %}
