@@ -101,10 +101,25 @@ class BirdDetectionService:
         if model_path and Path(model_path).exists():
             return model_path
 
-        # Default to the egret_500_model (newer model)
-        default_model = Path(settings.BASE_DIR) / "egret_500_model" / "weights" / "best.pt"
+        # Default to attention_4gb_v121_batch16 (better classification accuracy)
+        default_model = Path(settings.BASE_DIR) / "attention_4gb_v121_batch16" / "weights" / "best.pt"
         if default_model.exists():
             return str(default_model)
+        
+        # Fallback to egret_500_model (best performance - 47.7% avg confidence)
+        fallback_model = Path(settings.BASE_DIR) / "egret_500_model" / "weights" / "best.pt"
+        if fallback_model.exists():
+            return str(fallback_model)
+        
+        # Fallback to egret_500_model epoch40 (proven good performance)
+        fallback_model = Path(settings.BASE_DIR) / "egret_500_model" / "weights" / "epoch40.pt"
+        if fallback_model.exists():
+            return str(fallback_model)
+        
+        # Fallback to Custom Models/egret_detector_v11s_high_vram6 (same as egret_500_model)
+        fallback_model = Path(settings.BASE_DIR) / "Custom Models" / "egret_detector_v11s_high_vram6" / "weights" / "best.pt"
+        if fallback_model.exists():
+            return str(fallback_model)
 
         # Fallback to any available model in models directory
         models_dir = Path(settings.BASE_DIR) / "models"
