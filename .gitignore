@@ -1,13 +1,12 @@
-# Byte-compiled / optimized / DLL files
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
-
-# C extensions
 *.so
-
-# Distribution / packaging
 .Python
+env/
+venv/
+ENV/
 build/
 develop-eggs/
 dist/
@@ -20,579 +19,91 @@ parts/
 sdist/
 var/
 wheels/
-pip-wheel-metadata/
-share/python-wheels/
 *.egg-info/
 .installed.cfg
 *.egg
-MANIFEST
 
-# PyInstaller
-#  Usually these files are written by a python script from a template
-#  before PyInstaller builds the exe, so as to inject date/other infos into it.
-*.manifest
-*.spec
-
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
-htmlcov/
-.tox/
-.nox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-*.py,cover
-.hypothesis/
-.pytest_cache/
-
-# Translations
-*.mo
-*.pot
-
-# Django stuff:
+# Django
 *.log
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
+/media
+/staticfiles
 
-# Django media and static files (should not be in version control)
-media/
-staticfiles/
-static/rest_framework/
-
-# Scrapy stuff:
-.scrapy
-
-# Sphinx documentation
-docs/_build/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-
-# Environments
-.env
-.venv
-env/
-venv/
-ENV/
-env.bak/
-venv.bak/
-
-# mkdocs documentation
-/site
-
-# mypy
-.mypy_cache/
-.dmypy.json
-dmypy.json
-
-# Pyre type checker
-.pyre/
-.pyre_configuration
-.pyre_configuration.local
-
-# pytest
-.pytest_cache/
-
-# Editors
-.idea/
-.vscode/
-
-# OS-specific
-.DS_Store
-Thumbs.db
-
-# Temporary debugging scripts
-add_all_columns.py
-add_column.py
-check_ai_status.py
-check_table.py
-fix_db.py
-test_ai_deps.py
-apps/image_processing/views_new.py
-
-# Temporary files and outputs
-*.tmp
-*.temp
-*_backup.json
-*_output.html
-browser_diagnostic.js
-CONTEXT.txt
-prompt.txt
-
-# Test files in root (should be in tests/)
-/test_*.py
-
-# Data files (should be in data/)
-/data/
-*.xlsx
-!docs/*.xlsx
-
-# Backup databases
-db_backup*.sqlite3
-db_new*.sqlite3
-
-# ===== MACHINE LEARNING / AI PROJECT EXCLUSIONS =====
-
-# YOLO and other ML model files (very large)
-*.pt
-*.pth
-*.onnx
-*.tflite
-*.h5
-*.pb
-*.savedmodel
-*.weights
-
-# Dataset files and folders
-dataset/
-datasets/
-data/
-chinese_egret_training/
-annotated_datasets/
-*.zip
-*.tar.gz
-*.rar
-*.7z
-
-# Training outputs and logs
-runs/
-wandb/
-mlruns/
-logs/
-checkpoints/
-weights/
-*.ckpt
-
-# Bird detection specific
-bird_detection/*.zip
-bird_detection/datasets/
-bird_detection/weights/
-
-# Model training artifacts
-models/trained/
-models/checkpoints/
-models/weights/
-
-# Large media files
-*.mp4
-*.avi
-*.mov
-*.mkv
-*.wmv
-*.flv
-*.webm
-*.m4v
-*.3gp
-
-# Image datasets (if large)
-*.jpg
-*.jpeg
-*.png
-*.bmp
-*.tiff
-*.tif
-*.gif
-*.webp
-
-# Audio files
-*.wav
-*.mp3
-*.flac
-*.aac
-*.ogg
-*.wma
-
-# Database files (if large)
-*.db
-*.sqlite
-*.sqlite3
-
-# Cache and temporary files
-.cache/
-tmp/
-temp/
-*.tmp
-*.temp
-
-# Large log files
-*.log
-logs/
-*.out
-
-# Environment and configuration files
-.env.local
-.env.production
-.env.staging
-config/local.py
-config/production.py
-
-# ===== CHINESE EGRET MODEL INTEGRATION - LARGE FILES TO IGNORE =====
-
-# Model files (VERY LARGE - DO NOT COMMIT)
-models/*.pt
-models/*.onnx
-models/*.tflite
-models/*.pb
-models/*.h5
-models/*.weights
-models/chinese_egret_v1/*.pt
-models/chinese_egret_v1/*.onnx
-models/chinese_egret_v1/*.tflite
-models/chinese_egret_v1/*.pb
-
-# Base YOLO models (already downloaded - DO NOT COMMIT)
-models/yolov5*.pt
-models/yolov8*.pt
-models/yolov9*.pt
-models/yolo11*.pt
-
-# Chinese Egret Training Pipeline - ALL TRAINING ARTIFACTS
-# (pipeline removed; keep dataset ignores if generated at root)
-bird_dataset_v1/
-prepared_data/
-
-# Training outputs and temporary files
-validation_results/
-export_results/
-inference_results/
-monitoring_plots/
-monitoring_results/
-
-# ===== UTILITY SCRIPTS - KEEP OR IGNORE =====
-
-# Keep these utility scripts (useful for deployment)
-# verify_model_integration.py
-# switch_model_direct.py
-# monitor_model_usage.py
-
-# Ignore these temporary scripts (only for development)
-fix_permissions.py
-
-# ===== DOCUMENTATION - DECIDE PER FILE =====
-
-# Keep these important documentation files:
-# CHINESE_EGRET_FINAL_SUCCESS_REPORT.md
-# CHINESE_EGRET_MODEL_INTEGRATION_GUIDE.md
-# INTEGRATION_COMPLETE_SUMMARY.md
-# MODEL_INTEGRATION_STATUS.md
-
-# Can ignore these if they're auto-generated:
-# CHINESE_EGRET_PIPELINE_SUMMARY.md
-
-# Project-specific ignores
-training/
-# training_data/
-
-# ===== EGRET MODEL TRAINING OUTPUTS =====
-
-# Egret model training directories (contain model weights and training artifacts)
-egret_500_model/
-egret_*_model/
-egret_detector*/
-
-# Ignore contents of training_data, but not the directory itself
-training_data/*
-!training_data/README.md
-!training_data/scripts/
-# To keep the scripts directory, but ignore its contents you would add:
-# !training_data/scripts/*
-# If you want to keep a specific script you could add:
-# !training_data/scripts/your_script.py
-
-# Review queue artifacts
-review_queue/
-
-# ===== AVICAST SYSTEM-SPECIFIC EXCLUSIONS =====
-
-# Data export files (generated by deployment scripts)
-data_export/
-*_export.json
-*_export.csv
-*_export.xlsx
-
-# Docker deployment files (deployment-specific)
-docker-compose.yml
-Dockerfile
-docker-entrypoint.sh
-nginx.conf
+# Environment variables
 .env
 .env.local
-.env.production
-.env.staging
+.env.*.local
 
-# Deployment configuration files (generated)
-scripts/deployment/generated/
-gunicorn.conf
-systemd/
-*.service
-*.conf
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-debug.log*
 
-# Admin system disabled files (backup of Django admin)
-apps/*/admin.py.disabled
-
-# Custom admin system (keep the code, but ignore generated configs)
-apps/admin_system/generated/
-
-# Documentation files that are auto-generated or deployment-specific
-*_DEPLOYMENT_*.md
-*_SECURITY_*.md
-
-# Test and debugging files in root
-test_*.py
-debug_*.py
-fix_*.py
-check_*.py
-*_test.py
-*_debug.py
-*_fix.py
-
-# Executable build files
+# Vue.js
 dist/
-build/
-*.spec
-AVICAST-Setup-*.exe
-AVICAST-Portable/
-installer/
+dist-ssr/
+*.local
 
-# Temporary script outputs
-*.out
-*.err
-*.log
-*.tmp
-*.temp
-
-# System-generated files
-*.pid
-*.sock
-*.lock
-
-# Backup files
-*.bak
-*.backup
-*_backup.*
-*_old.*
-
-# IDE and editor files
+# IDEs
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
-
-# OS generated files
 .DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
 
-# Python cache and compiled files
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
+# Testing
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/
 
-# Virtual environments
-.env
-.venv
-env/
-venv/
-ENV/
-env.bak/
-venv.bak/
+# AI/ML Models
+*.pt
+*.pth
+*.h5
+*.pb
+models/
+runs/
+egret_500_model/
+review_queue/
+experiments/
+Custom Models/
+attention_4gb_v121*/
+v118_egret_model/
 
-# Database files
-db.sqlite3
-db.sqlite3-journal
+# Media files
+media/
+uploads/
+backups/
+cache/
+data_export/
+data/
+
+# Database
 *.db
 *.sqlite
-*.sqlite3
 db_backup*.sqlite3
-db_new*.sqlite3
+db_backup.sqlite3
+db.sqlite3
 
-# Django specific
-media/
-staticfiles/
-static/rest_framework/
-*.log
-local_settings.py
-
-# Coverage reports
-htmlcov/
-.tox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-.hypothesis/
-.pytest_cache/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-*.ipynb
-
-# pyenv
-.python-version
-
-# pipenv
-Pipfile.lock
-
-# PEP 582
-__pypackages__/
-
-# Celery
-celerybeat-schedule
-celerybeat.pid
-
-# SageMath parsed files
-*.sage.py
-
-# Spyder project settings
-.spyderproject
-.spyproject
-
-# Rope project settings
-.ropeproject
-
-# mkdocs documentation
-/site
-
-# mypy
-.mypy_cache/
-.dmypy.json
-dmypy.json
-
-# Pyre type checker
-.pyre/
-
-# ===== AVICAST MEDIA AND UPLOAD EXCLUSIONS =====
-
-# User uploaded files
-media/
-media/bird_images/
-media/egret_images/
-media/ai_processed/
-media/optimized/
-media/thumbnails/
-media/sites/
-media/temp/
-media/archive/
-media/unified_egret_yolo11/
-
-# Generated thumbnails and processed images
-media/thumbnails/
-media/processed/
-media/cropped/
-media/resized/
-
-# Temporary upload directories
-uploads/
-temp_uploads/
-processing_queue/
-
-# ===== AVICAST LOGS AND MONITORING =====
-
-# Application logs
+# Logs
 logs/
 *.log
-django.log
-error.log
-access.log
-debug.log
 
-# Monitoring and analytics logs
-monitoring/
-analytics_logs/
-user_activity_logs/
-system_logs/
-
-# Performance monitoring
-profiling/
-performance_logs/
-benchmark_results/
-
-# ===== AVICAST CONFIGURATION FILES =====
-
-# Environment-specific configs
-.env.local
-.env.production
-.env.staging
-.env.development
-
-# Configuration backups
-config_backup/
-settings_backup/
-
-# SSL certificates
-*.pem
-*.key
-*.crt
-*.cert
-ssl/
-
-# ===== AVICAST BACKUP AND ARCHIVE =====
-
-# Backup directories
-backups/
-db_backups/
-media_backups/
-config_backups/
-
-# Archive directories
-archives/
-old_versions/
-deprecated/
-
-# Export directories
-exports/
-data_exports/
-report_exports/
-user_exports/
-
-# ===== AVICAST TEMPORARY FILES =====
-
-# Processing temporary files
-processing_temp/
-temp_processing/
-queue_temp/
-
-# Cache directories
+# Temporary files
+*.tmp
+*.temp
 .cache/
-cache/
-django_cache/
+debug_*.jpg
+test_*.py
+test_*.html
 
-# Session files
-sessions/
-session_files/
-
-# Temporary directories
-tmp/
-temp/
-temporary/
+# OS files
+Thumbs.db
+desktop.ini
