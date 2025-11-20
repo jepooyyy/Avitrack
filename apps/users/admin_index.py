@@ -51,7 +51,7 @@ def custom_admin_index(request):
     recent_actions = LogEntry.objects.select_related('content_type', 'user').order_by('-action_time')[:10]
     
     context = {
-        'title': 'AVICAST System Administration',
+        'title': 'AVITRACK System Administration',
         'app_list': app_list,
         'total_users': total_users,
         'total_species': total_species,

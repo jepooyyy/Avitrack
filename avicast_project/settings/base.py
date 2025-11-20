@@ -181,7 +181,7 @@ AUTHENTICATION_BACKENDS = [
 ]
 
 # Axes configuration (modern settings)
-AXES_ENABLED = True
+AXES_ENABLED = False  # Temporarily disabled due to schema issues
 AXES_FAILURE_LIMIT = 10  # Increased from 5 to 10 for development
 AXES_COOLOFF_TIME = 0.5  # Reduced from 1 hour to 30 minutes
 AXES_VERBOSE = True

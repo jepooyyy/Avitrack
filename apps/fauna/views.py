@@ -229,7 +229,7 @@ class SpeciesCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
                 'species_id': str(species.id),
                 'species_name': species.name,
                 'scientific_name': species.scientific_name,
-                'family': species.family,
+                'family': str(species.family) if species.family else None,
                 'iucn_status': species.iucn_status,
             }
         )
@@ -280,7 +280,7 @@ class SpeciesUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
                 old_values = {
                     'old_name': old_species.name,
                     'old_scientific_name': old_species.scientific_name,
-                    'old_family': old_species.family,
+                    'old_family': str(old_species.family) if old_species.family else None,
                     'old_iucn_status': old_species.iucn_status,
                     'old_description': old_species.description,
                 }
@@ -298,13 +298,13 @@ class SpeciesUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
                 'species_id': str(species.id),
                 'species_name': species.name,
                 'scientific_name': species.scientific_name,
-                'family': species.family,
+                'family': str(species.family) if species.family else None,
                 'iucn_status': species.iucn_status,
                 'old_values': old_values,
                 'new_values': {
                     'name': species.name,
                     'scientific_name': species.scientific_name,
-                    'family': species.family,
+                    'family': str(species.family) if species.family else None,
                     'iucn_status': species.iucn_status,
                     'description': species.description,
                 }
@@ -370,7 +370,7 @@ class SpeciesDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
                 'species_id': str(species.id),
                 'species_name': species.name,
                 'scientific_name': species.scientific_name,
-                'family': species.family,
+                'family': str(species.family) if species.family else None,
                 'iucn_status': species.iucn_status,
                 'reason': 'Soft delete - archived instead of permanent deletion'
             }
@@ -508,7 +508,7 @@ class SpeciesSuggestionsView(LoginRequiredMixin, View):
                 'id': str(suggestion['name'].id),
                 'name': suggestion['name'].name,
                 'scientific_name': suggestion['name'].scientific_name,
-                'family': suggestion['name'].family,
+                'family': str(suggestion['name'].family) if suggestion['name'].family else None,
                 'iucn_status': suggestion['name'].iucn_status,
                 'score': suggestion['score'],
                 'match_type': suggestion['match_type']
