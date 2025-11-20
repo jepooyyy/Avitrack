@@ -2128,9 +2128,9 @@
             </div>
         </div>
 
-        <!-- Messages -->
+        <!-- Messages (Will be converted to toasts, alerts auto-dismissed) -->
         {% if messages %}
-        <div class="container-fluid mt-3">
+        <div class="container-fluid mt-3" id="messages-container" style="position: absolute; left: -9999px; opacity: 0;">
             {% for message in messages %}
             <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
                 <i class="fas fa-{% if message.tags == 'error' %}exclamation-triangle{% elif message.tags == 'warning' %}exclamation-circle{% elif message.tags == 'success' %}check-circle{% else %}info-circle{% endif %} me-2"></i>
@@ -2220,22 +2220,32 @@
         // Check for messages on page load and show as toasts
         document.addEventListener('DOMContentLoaded', function() {
             // Show Django messages as toasts if they exist
-            const messageCount = document.querySelectorAll('.alert').length;
-            if (messageCount > 0) {
-                // Find the last message and show it as toast
-                setTimeout(() => {
-                    const alerts = document.querySelectorAll('.alert');
-                    if (alerts.length > 0) {
-                        const lastAlert = alerts[alerts.length - 1];
-                        const message = lastAlert.querySelector('.message-content').textContent.trim();
-                        let type = 'info';
-                        if (lastAlert.classList.contains('alert-success')) type = 'success';
-                        else if (lastAlert.classList.contains('alert-danger')) type = 'error';
-                        else if (lastAlert.classList.contains('alert-warning')) type = 'warning';
+            const messagesContainer = document.getElementById('messages-container');
+            if (messagesContainer) {
+                const alerts = messagesContainer.querySelectorAll('.alert');
+                if (alerts.length > 0) {
+                    // Process all alerts and convert to toasts
+                    alerts.forEach((alert, index) => {
+                        setTimeout(() => {
+                            const messageContent = alert.querySelector('.message-content');
+                            if (messageContent) {
+                                const message = messageContent.textContent.trim();
+                                let type = 'info';
+                                if (alert.classList.contains('alert-success')) type = 'success';
+                                else if (alert.classList.contains('alert-danger')) type = 'error';
+                                else if (alert.classList.contains('alert-warning')) type = 'warning';
 
-                        showToast(message, type);
-                    }
-                }, 1000);
+                                // Show toast
+                                showToast(message, type);
+                            }
+                        }, 100 + (index * 300)); // Stagger toasts slightly if multiple
+                    });
+                    
+                    // Remove the messages container after processing (cleanup)
+                    setTimeout(() => {
+                        messagesContainer.remove();
+                    }, 1000 + (alerts.length * 300));
+                }
             }
         });
 
