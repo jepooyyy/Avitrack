@@ -26,9 +26,9 @@ class SimpleQRCodeView(View):
 
     def get(self, request, *args, **kwargs):
         current_ip = self.get_local_ip()
-        port = getattr(settings, 'PORT', 8000)
+        port = getattr(settings, 'PORT', 8080)
         server_url = f"http://{current_ip}:{port}"
-        connect_url = f"http://{current_ip}:{port}/connect/"
+        connect_url = f"http://{current_ip}:{port}"
 
         # Generate QR code for the connect_url
         qr = qrcode.QRCode(
@@ -73,13 +73,13 @@ class ServerStatusView(View):
 
     def get(self, request, *args, **kwargs):
         current_ip = self.get_local_ip()
-        port = getattr(settings, 'PORT', 8000)
+        port = getattr(settings, 'PORT', 8080)
         
         data = {
             "status": "online",
             "server_url": f"http://{current_ip}:{port}",
             "current_ip": current_ip,
             "port": port,
-            "message": "AVICAST server is running"
+            "message": "AVITRACK server is running"
         }
         return JsonResponse(data)

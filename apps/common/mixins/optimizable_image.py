@@ -107,6 +107,10 @@ class OptimizableImageMixin(models.Model):
 
     def _should_optimize(self) -> bool:
         """Determine if images should be optimized."""
+        # Don't optimize if optimization is disabled (prevents recursion)
+        if getattr(self, '_disable_optimization', False):
+            return False
+
         # Don't optimize if already completed
         if self.optimization_status == 'completed':
             return False
@@ -115,17 +119,21 @@ class OptimizableImageMixin(models.Model):
         if not hasattr(self, 'image') or not self.image:
             return False
 
-        # Don't optimize if optimization is disabled
-        if getattr(self, '_disable_optimization', False):
+        # Don't optimize if image hasn't changed (check if we have new content)
+        if not self._original_image_content:
             return False
 
         return True
 
     def _optimize_images_async(self):
         """Optimize images asynchronously or synchronously based on settings."""
+        # Disable optimization to prevent recursion during status updates
+        self._disable_optimization = True
+        
         try:
             self.optimization_status = 'processing'
-            self.save(update_fields=['optimization_status'])
+            # Use update() to bypass save() and prevent recursion
+            self.__class__.objects.filter(pk=self.pk).update(optimization_status='processing')
 
             # Determine app name from model
             app_name = self._get_app_name()
@@ -136,23 +144,38 @@ class OptimizableImageMixin(models.Model):
                 app_name
             )
 
-            # Save optimized versions
+            # Save optimized versions (this will update the instance fields)
             self._save_optimized_versions(result)
 
             self.optimization_status = 'completed'
+            
+            # Final update with all fields including status
+            update_fields = {
+                'optimization_status': 'completed',
+            }
+            if hasattr(self, 'optimized_size') and self.optimized_size:
+                update_fields['optimized_size'] = self.optimized_size
+            if hasattr(self, 'thumbnail_size') and self.thumbnail_size:
+                update_fields['thumbnail_size'] = self.thumbnail_size
+            
+            self.__class__.objects.filter(pk=self.pk).update(**update_fields)
 
         except Exception as e:
             logger.error(f"Image optimization failed for {self.__class__.__name__} {self.pk}: {e}")
             self.optimization_status = 'failed'
+            # Update status to failed
+            self.__class__.objects.filter(pk=self.pk).update(optimization_status='failed')
 
         finally:
-            self.save(update_fields=[
-                'optimization_status', 'optimized_size', 'thumbnail_size'
-            ])
+            # Re-enable optimization for future saves
+            self._disable_optimization = False
 
     def _save_optimized_versions(self, result: dict):
         """Save the optimized image versions."""
         try:
+            # Ensure optimization is disabled to prevent recursion
+            self._disable_optimization = True
+            
             # Save optimized version
             if result.get('optimized'):
                 filename = f"{self._get_base_filename()}_optimized.webp"
@@ -181,6 +204,26 @@ class OptimizableImageMixin(models.Model):
                     ContentFile(result['ai_ready']),
                     save=False
                 )
+            
+            # Save the image field references using update() to avoid recursion
+            # Note: ImageField.save() with save=False only saves the file, not the model field
+            # We need to save the model instance, but use update() to bypass save() method
+            update_data = {}
+            if hasattr(self, 'optimized_image') and self.optimized_image:
+                update_data['optimized_image'] = self.optimized_image.name
+            if hasattr(self, 'thumbnail') and self.thumbnail:
+                update_data['thumbnail'] = self.thumbnail.name
+            if hasattr(self, 'ai_processed_image') and self.ai_processed_image:
+                update_data['ai_processed_image'] = self.ai_processed_image.name
+            if hasattr(self, 'optimized_size') and self.optimized_size:
+                update_data['optimized_size'] = self.optimized_size
+            if hasattr(self, 'thumbnail_size') and self.thumbnail_size:
+                update_data['thumbnail_size'] = self.thumbnail_size
+            
+            if update_data:
+                self.__class__.objects.filter(pk=self.pk).update(**update_data)
+                # Refresh instance from database
+                self.refresh_from_db()
 
         except Exception as e:
             logger.error(f"Failed to save optimized versions: {e}")

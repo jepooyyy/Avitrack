@@ -14,7 +14,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         self.stdout.write(self.style.SUCCESS("=" * 60))
-        self.stdout.write(self.style.SUCCESS("AVICAST TIMEZONE INFORMATION"))
+        self.stdout.write(self.style.SUCCESS("AVITRACK TIMEZONE INFORMATION"))
         self.stdout.write(self.style.SUCCESS("=" * 60))
         
         # Django settings
