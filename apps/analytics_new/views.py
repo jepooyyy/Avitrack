@@ -15,6 +15,11 @@ from .models import (
     PopulationTrend,
 )
 from apps.common.permissions import permission_required
+from .utils.docx_template_handler import DocxTemplateHandler
+from django.http import HttpResponse, JsonResponse
+from apps.locations.models import Census, CensusObservation, Site
+from apps.fauna.models import Species
+from datetime import datetime
 
 
 @login_required
@@ -297,6 +302,10 @@ def report_generator_view(request):
         config_id = request.POST.get('configuration')
         if config_id:
             config = get_object_or_404(ReportConfiguration, id=config_id, is_active=True)
+
+            # Check if this is a DOCX report (Asian Waterfowl Census)
+            if config.report_type == 'ASIAN_WATERFOWL_CENSUS':
+                return redirect('analytics_new:docx_template_mapper')
 
             # Generate comprehensive report
             report_data = generate_comprehensive_report(config, request.user)
@@ -890,3 +899,211 @@ def verify_census_record(request, record_id):
     # For now, we'll just show a success message since the operational data is already "verified"
     messages.success(request, f"Census record for {census.month.year.site.name} on {census.census_date} has been verified.")
     return redirect('analytics_new:census_records')
+
+
+@login_required
+@permission_required('can_generate_reports')
+def docx_template_mapper_view(request):
+    """Template field mapper for Asian Waterfowl Census Form (like the image shown)"""
+    
+    # Get available censuses
+    censuses = Census.objects.select_related('month__year__site').order_by('-census_date')[:50]
+    
+    # Get selected census if provided
+    census_id = request.GET.get('census_id')
+    selected_census = None
+    field_data = []
+    
+    if census_id:
+        try:
+            selected_census = get_object_or_404(Census, id=census_id)
+            site = selected_census.month.year.site
+            
+            # Build site data
+            site_data = {
+                'site_name': site.name or '',
+                'province': getattr(site, 'province', '') or '',
+                'nearest_town': getattr(site, 'nearest_town', '') or '',
+                'coordinates': f"{site.latitude}, {site.longitude}" if hasattr(site, 'latitude') and site.latitude else '',
+                'altitude': getattr(site, 'altitude', '') or '',
+                'area': getattr(site, 'area_hectares', '') or '',
+                'site_code': getattr(site, 'site_code', '') or '',
+                'time_started': selected_census.census_date.strftime('%H:%M') if selected_census.census_date else '',
+                'time_ended': '',  # Can be calculated or left blank
+            }
+            
+            # Get bird counts first to calculate totals
+            observations = CensusObservation.objects.filter(census=selected_census).select_related('species')
+            total_birds_count = 0
+            species_set = set()
+            
+            for obs in observations:
+                total_birds_count += obs.count
+                species_name = obs.species.name if obs.species else obs.species_name
+                if species_name:
+                    species_set.add(species_name)
+            
+            # Add totals to site_data
+            site_data['total_species'] = len(species_set)
+            site_data['total_birds'] = total_birds_count
+            
+            # Build field data for mapper UI
+            for key, value in site_data.items():
+                field_data.append({
+                    'name': key.replace('_', ' ').title(),
+                    'value': str(value) if value else '-',
+                    'field_key': key,
+                    'type': 'site_detail',
+                })
+            
+            # Get bird counts from census observations
+            observations = CensusObservation.objects.filter(census=selected_census).select_related('species')
+            
+            for obs in observations:
+                species_name = obs.species.name if obs.species else obs.species_name
+                scientific_name = obs.species.scientific_name if obs.species and obs.species.scientific_name else ''
+                count = obs.count
+                
+                field_data.append({
+                    'name': species_name,
+                    'value': str(count),
+                    'field_key': f'bird_{obs.id}',
+                    'type': 'bird_count',
+                    'scientific_name': scientific_name,
+                })
+            
+        except Exception as e:
+            messages.error(request, f"Error loading census data: {str(e)}")
+    
+    # Separate bird counts for preview display
+    bird_counts_data = [f for f in field_data if f.get('type') == 'bird_count']
+    site_details_data = [f for f in field_data if f.get('type') == 'site_detail']
+    
+    context = {
+        'censuses': censuses,
+        'selected_census': selected_census,
+        'field_data': field_data,
+        'bird_counts_data': bird_counts_data,
+        'site_details_data': site_details_data,
+        'page_title': 'Asian Waterfowl Census Form - Template Mapper',
+    }
+    
+    return render(request, 'analytics_new/docx_template_mapper.html', context)
+
+
+@login_required
+@permission_required('can_generate_reports')
+@require_http_methods(["POST"])
+def generate_docx_report(request):
+    """Generate and download filled DOCX form"""
+    
+    census_id = request.POST.get('census_id')
+    if not census_id:
+        messages.error(request, "Please select a census record.")
+        return redirect('analytics_new:docx_template_mapper')
+    
+    try:
+        census = get_object_or_404(Census, id=census_id)
+        site = census.month.year.site
+        
+        # Build site data
+        site_data = {
+            'site_name': site.name or '',
+            'province': getattr(site, 'province', '') or '',
+            'nearest_town': getattr(site, 'nearest_town', '') or '',
+            'coordinates': f"{site.latitude}, {site.longitude}" if hasattr(site, 'latitude') and site.latitude else '',
+            'altitude': str(getattr(site, 'altitude', '')) if getattr(site, 'altitude', None) else '',
+            'area': str(getattr(site, 'area_hectares', '')) if getattr(site, 'area_hectares', None) else '',
+            'site_code': getattr(site, 'site_code', '') or '',
+            'time_started': census.census_date.strftime('%H:%M') if census.census_date else '',
+            'time_ended': '',  # Can be left blank or calculated
+        }
+        
+        # Allow override from POST data
+        for key in site_data.keys():
+            if key in request.POST:
+                site_data[key] = request.POST.get(key)
+        
+        # Get bird counts
+        observations = CensusObservation.objects.filter(census=census).select_related('species')
+        bird_counts = []
+        total_birds_count = 0
+        species_set = set()
+        
+        for obs in observations:
+            species_name = obs.species.name if obs.species else obs.species_name
+            scientific_name = obs.species.scientific_name if obs.species and obs.species.scientific_name else ''
+            
+            # Allow override from POST data
+            count_key = f'bird_count_{obs.id}'
+            try:
+                count = int(request.POST.get(count_key, obs.count))
+            except (ValueError, TypeError):
+                count = obs.count
+            
+            total_birds_count += count
+            if species_name:
+                species_set.add(species_name)
+            
+            bird_counts.append({
+                'species_name': species_name,
+                'scientific_name': scientific_name,
+                'count': count,
+            })
+        
+        # Calculate totals
+        total_species_count = len(species_set)
+        
+        # Add totals to site_data
+        site_data['total_species'] = total_species_count
+        site_data['total_birds'] = total_birds_count
+        
+        # Generate DOCX
+        handler = DocxTemplateHandler()
+        docx_bytes = handler.generate_filled_docx(site_data, bird_counts)
+        
+        # Create response
+        filename = f"Asian_Waterfowl_Census_{site.name}_{census.census_date.strftime('%Y%m%d')}.docx"
+        response = HttpResponse(docx_bytes, content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        
+        # Get or create default configuration for DOCX reports
+        config, created = ReportConfiguration.objects.get_or_create(
+            report_type='ASIAN_WATERFOWL_CENSUS',
+            is_active=True,
+            defaults={
+                'name': 'Asian Waterfowl Census Form',
+                'description': 'Generate filled Asian Waterfowl Census Form (DOCX) from census data',
+                'output_format': 'DOCX',
+                'include_charts': False,
+                'include_maps': False,
+                'created_by': request.user,
+            }
+        )
+        
+        # Create report record
+        report = GeneratedReport.objects.create(
+            configuration=config,
+            title=f"Asian Waterfowl Census - {site.name} - {census.census_date}",
+            generated_by=request.user,
+            output_format="DOCX",
+            status="COMPLETED",
+            species_included=[bc['species_name'] for bc in bird_counts],
+            sites_included=[site.name],
+            total_records=len(bird_counts),
+            date_range=str(census.census_date),
+        )
+        
+        messages.success(request, f"DOCX form generated successfully: {filename}")
+        return response
+        
+    except FileNotFoundError as e:
+        messages.error(request, f"Template file not found. Please ensure ASIAN-WATERFOWL-CENSUS-FORM-NEW.docx is in the project root.")
+        return redirect('analytics_new:docx_template_mapper')
+    except Exception as e:
+        import traceback
+        error_details = traceback.format_exc()
+        messages.error(request, f"Error generating DOCX: {str(e)}")
+        # Log full error for debugging
+        print(f"DOCX Generation Error: {error_details}")
+        return redirect('analytics_new:docx_template_mapper')
