@@ -7,18 +7,21 @@
 <link rel="stylesheet" href="{% static 'css/actions.css' %}">
 <style>
 .year-card {
-    transition: transform 0.2s, box-shadow 0.2s;
-    border: none;
-    border-radius: 10px;
-    overflow: hidden;
-    height: 100%;
-    cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s !important;
+    border: 1px solid #e0e0e0 !important;
+    border-radius: 8px !important;
+    overflow: hidden !important;
+    height: 100% !important;
+    cursor: pointer !important;
+    background: white !important;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1) !important;
     container-type: inline-size;
 }
 
 .year-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+    transform: translateY(-2px) !important;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15) !important;
+    border-color: #667eea !important;
 }
 
 /* Spacing for badges and actions */
@@ -37,53 +40,85 @@
 }
 
 .year-header {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
-    padding: 1.5rem;
-    text-align: center;
+    background: #f8f9fa !important;
+    background-image: none !important;
+    border-bottom: 2px solid #667eea !important;
+    color: #495057 !important;
+    padding: 1rem 1.5rem !important;
+    text-align: center !important;
+}
+
+.year-header * {
+    color: #495057 !important;
 }
 
 .year-number {
-    font-size: 2.5rem;
-    font-weight: 700;
-    margin-bottom: 0.5rem;
+    font-size: 1.75rem !important;
+    font-weight: 600 !important;
+    margin-bottom: 0 !important;
+    color: #667eea !important;
+    background: none !important;
 }
 
 .year-stats {
-    padding: 1.5rem;
+    padding: 1.25rem !important;
+    background: white !important;
 }
 
 .stat-item {
     text-align: center;
-    padding: 0.75rem;
+    padding: 0.75rem 0.5rem;
     border-radius: 8px;
     margin-bottom: 0.5rem;
+    min-width: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
 }
 
 .stat-value {
-    font-size: 1.5rem;
+    font-size: clamp(0.9rem, 2vw + 0.3rem, 1.4rem) !important;
     font-weight: 600;
     color: #2d3748;
     margin-bottom: 0.25rem;
+    word-break: break-word;
+    overflow-wrap: break-word;
+    line-height: 1.2;
+    max-width: 100%;
+    display: block;
 }
 
 .stat-label {
-    font-size: 0.8rem;
+    font-size: 0.75rem !important;
     color: #718096;
     text-transform: uppercase;
     letter-spacing: 0.5px;
+    line-height: 1.2;
 }
 
 /* Fluid typography and responsive design */
-.stat-value { letter-spacing: normal; line-height: 1.1; }
+.stat-value { 
+    letter-spacing: normal; 
+    line-height: 1.2 !important;
+}
 
 /* Fluid typography scaling with card width */
 .year-number { font-size: clamp(1.2rem, 2.8vw + 0.8rem, 2.8rem) !important; max-width: 100% !important; }
 .year-header { padding: clamp(1rem, 1.4vw + 0.8rem, 1.8rem) !important; }
 .year-header .year-number { white-space: normal !important; word-break: break-word !important; line-height: 1.1 !important; }
 .year-card .stat-item { display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.year-card .stat-value { font-size: clamp(1.1rem, 2.2vw + 0.4rem, 1.9rem) !important; max-width: 100%; }
-.year-card .stat-label { font-size: clamp(0.8rem, 1vw + 0.4rem, 1.1rem) !important; }
+.year-card .stat-value { 
+    font-size: clamp(0.85rem, 1.8vw + 0.3rem, 1.3rem) !important; 
+    max-width: 100% !important;
+    word-break: break-word !important;
+    overflow-wrap: break-word !important;
+    line-height: 1.2 !important;
+}
+.year-card .stat-label { 
+    font-size: clamp(0.7rem, 0.9vw + 0.3rem, 0.85rem) !important; 
+}
 .year-header small { font-size: clamp(0.72rem, 0.5vw + 0.35rem, 0.95rem) !important; }
 
 /* Adaptive inner grid */

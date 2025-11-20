@@ -1,7 +1,123 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}Census Totals - AVICAST{% endblock %}
+{% block title %}Census Totals - AVITRACK{% endblock %}
+
+{% block extra_css %}
+<style>
+.totals-summary-card {
+    transition: transform 0.2s, box-shadow 0.2s !important;
+    border: 1px solid #e0e0e0 !important;
+    border-radius: 8px !important;
+    overflow: hidden !important;
+    background: white !important;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1) !important;
+}
+
+.totals-summary-card:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15) !important;
+}
+
+.totals-summary-card.birds-card {
+    border-bottom: 2px solid #667eea !important;
+}
+
+.totals-summary-card.species-card {
+    border-bottom: 2px solid #28a745 !important;
+}
+
+.totals-summary-card.events-card {
+    border-bottom: 2px solid #17a2b8 !important;
+}
+
+.totals-summary-header {
+    background: #f8f9fa !important;
+    padding: 0.75rem !important;
+    margin: -1.25rem -1.25rem 1rem -1.25rem !important;
+    text-align: center !important;
+}
+
+.totals-summary-card.birds-card .totals-summary-header {
+    border-bottom: 2px solid #667eea !important;
+}
+
+.totals-summary-card.species-card .totals-summary-header {
+    border-bottom: 2px solid #28a745 !important;
+}
+
+.totals-summary-card.events-card .totals-summary-header {
+    border-bottom: 2px solid #17a2b8 !important;
+}
+
+.totals-summary-label {
+    color: #495057 !important;
+    font-size: 0.875rem !important;
+    margin: 0 !important;
+}
+
+.totals-summary-icon {
+    width: 42px !important;
+    height: 42px !important;
+    border-radius: 50% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    margin: 0 auto 0.5rem auto !important;
+    font-size: 1.2rem !important;
+}
+
+.totals-summary-icon i {
+    display: inline-block !important;
+    visibility: visible !important;
+}
+
+.totals-summary-card.birds-card .totals-summary-icon {
+    background: rgba(102, 126, 234, 0.15) !important;
+    color: #667eea !important;
+}
+
+.totals-summary-card.birds-card .totals-summary-icon i {
+    color: #667eea !important;
+}
+
+.totals-summary-card.species-card .totals-summary-icon {
+    background: rgba(40, 167, 69, 0.15) !important;
+    color: #28a745 !important;
+}
+
+.totals-summary-card.species-card .totals-summary-icon i {
+    color: #28a745 !important;
+}
+
+.totals-summary-card.events-card .totals-summary-icon {
+    background: rgba(23, 162, 184, 0.15) !important;
+    color: #17a2b8 !important;
+}
+
+.totals-summary-card.events-card .totals-summary-icon i {
+    color: #17a2b8 !important;
+}
+
+.totals-summary-value {
+    font-size: 2rem !important;
+    font-weight: 600 !important;
+    margin: 0.5rem 0 0 0 !important;
+}
+
+.totals-summary-card.birds-card .totals-summary-value {
+    color: #667eea !important;
+}
+
+.totals-summary-card.species-card .totals-summary-value {
+    color: #28a745 !important;
+}
+
+.totals-summary-card.events-card .totals-summary-value {
+    color: #17a2b8 !important;
+}
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="container-fluid py-4">
@@ -19,7 +135,7 @@
     <div class="row mb-4">
         <div class="col-12">
             <h2 class="mb-2">
-                <i class="fas fa-chart-bar text-light me-2"></i>
+                <i class="fas fa-chart-bar text-success me-2"></i>
                 Census Totals by Site, Year & Month
             </h2>
             <p class="text-muted">Aggregated bird counts across all census records</p>
@@ -29,26 +145,41 @@
     <!-- Grand Total Cards -->
     <div class="row mb-4">
         <div class="col-md-4 mb-3">
-            <div class="card border-0 shadow-sm bg-dark text-white">
+            <div class="card totals-summary-card birds-card">
                 <div class="card-body text-center">
-                    <small class="opacity-75">Total Birds Counted</small>
-                    <h2 class="mb-0 mt-2">{{ grand_total_birds|default:"0" }}</h2>
+                    <div class="totals-summary-header">
+                        <div class="totals-summary-icon">
+                            <i class="fas fa-feather"></i>
+                        </div>
+                        <small class="totals-summary-label">Total Birds Counted</small>
+                    </div>
+                    <h2 class="totals-summary-value">{{ grand_total_birds|default:"0" }}</h2>
                 </div>
             </div>
         </div>
         <div class="col-md-4 mb-3">
-            <div class="card border-0 shadow-sm bg-success text-white">
+            <div class="card totals-summary-card species-card">
                 <div class="card-body text-center">
-                    <small class="opacity-75">Species Recorded</small>
-                    <h2 class="mb-0 mt-2">{{ grand_total_species|default:"0" }}</h2>
+                    <div class="totals-summary-header">
+                        <div class="totals-summary-icon">
+                            <i class="fas fa-dove"></i>
+                        </div>
+                        <small class="totals-summary-label">Species Recorded</small>
+                    </div>
+                    <h2 class="totals-summary-value">{{ grand_total_species|default:"0" }}</h2>
                 </div>
             </div>
         </div>
         <div class="col-md-4 mb-3">
-            <div class="card border-0 shadow-sm bg-success text-white">
+            <div class="card totals-summary-card events-card">
                 <div class="card-body text-center">
-                    <small class="opacity-75">Census Events</small>
-                    <h2 class="mb-0 mt-2">{{ grand_total_census|default:"0" }}</h2>
+                    <div class="totals-summary-header">
+                        <div class="totals-summary-icon">
+                            <i class="fas fa-clipboard-list"></i>
+                        </div>
+                        <small class="totals-summary-label">Census Events</small>
+                    </div>
+                    <h2 class="totals-summary-value">{{ grand_total_census|default:"0" }}</h2>
                 </div>
             </div>
         </div>

@@ -27,36 +27,42 @@
   }
 }
 .site-card {
-    transition: transform 0.2s, box-shadow 0.2s;
-    border: none;
-    border-radius: 10px;
-    overflow: hidden;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
+    transition: transform 0.2s, box-shadow 0.2s !important;
+    border: 1px solid #e0e0e0 !important;
+    border-radius: 8px !important;
+    overflow: hidden !important;
+    height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    background: white !important;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1) !important;
 }
 
 .site-card:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+    transform: translateY(-2px) !important;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15) !important;
+    border-color: #667eea !important;
 }
 
 .site-image {
-    height: 200px;
+    height: 180px;
     object-fit: cover;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: #f8f9fa !important;
+    background-image: none !important;
+    border-bottom: 2px solid #667eea !important;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: white;
-    font-size: 3rem;
+    color: #667eea !important;
+    font-size: 2.5rem;
 }
 
 .site-info {
-    padding: 1.5rem;
+    padding: 1.25rem !important;
     flex-grow: 1;
     display: flex;
     flex-direction: column;
+    background: white !important;
 }
 
 .site-name {
