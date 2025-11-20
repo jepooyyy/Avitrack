@@ -1,7 +1,7 @@
 {% extends 'admin_system/base.html' %}
 {% load static %}
 
-{% block title %}Backup Management - AVICAST{% endblock %}
+{% block title %}Backup Management - AVITRACK{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/unified-mini-cards.css' %}">
@@ -401,7 +401,7 @@
                             </div>
                             <div class="form-text">
                                 <i class="fas fa-info-circle me-1"></i>
-                                Enter full path to backup file (e.g., D:\Backups\avicast_full_20251016.zip)
+                                Enter full path to backup file (e.g., D:\Backups\AVITRACK_full_20251016.zip)
                             </div>
                             
                             <!-- Mobile-Friendly File Browser -->
@@ -452,16 +452,16 @@
                 <div class="alert alert-info">
                     <h6><i class="fas fa-lightbulb me-2"></i>Common Backup Locations</h6>
                     <div class="d-flex flex-wrap gap-2 mb-2">
-                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupPath('C:\\AVICAST_Backups\\avicast_full_*.zip')">
-                            <i class="fas fa-copy me-1"></i>C:\AVICAST_Backups\
+                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupPath('C:\\AVITRACK_Backups\\AVITRACK_full_*.zip')">
+                            <i class="fas fa-copy me-1"></i>C:\AVITRACK_Backups\
                         </button>
-                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupPath('D:\\Backups\\AVICAST\\avicast_full_*.zip')">
-                            <i class="fas fa-copy me-1"></i>D:\Backups\AVICAST\
+                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupPath('D:\\Backups\\AVITRACK\\AVITRACK_full_*.zip')">
+                            <i class="fas fa-copy me-1"></i>D:\Backups\AVITRACK\
                         </button>
-                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupPath('C:\\Users\\Public\\AVICAST_Backups\\avicast_full_*.zip')">
+                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupPath('C:\\Users\\Public\\AVITRACK_Backups\\AVITRACK_full_*.zip')">
                             <i class="fas fa-copy me-1"></i>Public Folder
                         </button>
-                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupPath('\\\\server\\backups\\avicast\\avicast_full_*.zip')">
+                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupPath('\\\\server\\backups\\AVITRACK\\AVITRACK_full_*.zip')">
                             <i class="fas fa-copy me-1"></i>Network Drive
                         </button>
                     </div>
@@ -578,22 +578,22 @@
                 <div class="alert alert-info">
                     <h6><i class="fas fa-lightbulb me-2"></i>Quick Backup Locations</h6>
                     <div class="d-flex flex-wrap gap-2 mb-2 quick-copy-buttons">
-                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupLocation('C:\\AVICAST_Backups')">
-                            <i class="fas fa-copy me-1"></i>C:\AVICAST_Backups
+                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupLocation('C:\\AVITRACK_Backups')">
+                            <i class="fas fa-copy me-1"></i>C:\AVITRACK_Backups
                         </button>
-                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupLocation('D:\\Backups\\AVICAST')">
-                            <i class="fas fa-copy me-1"></i>D:\Backups\AVICAST
+                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupLocation('D:\\Backups\\AVITRACK')">
+                            <i class="fas fa-copy me-1"></i>D:\Backups\AVITRACK
                         </button>
-                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupLocation('C:\\Users\\Public\\AVICAST_Backups')">
+                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupLocation('C:\\Users\\Public\\AVITRACK_Backups')">
                             <i class="fas fa-copy me-1"></i>Public Folder
                         </button>
-                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupLocation('\\\\server\\backups\\avicast')">
+                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupLocation('\\\\server\\backups\\AVITRACK')">
                             <i class="fas fa-copy me-1"></i>Network Drive
                         </button>
-                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupLocation('C:\\Users\\' + getCurrentUser() + '\\Documents\\AVICAST_Backups')">
+                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupLocation('C:\\Users\\' + getCurrentUser() + '\\Documents\\AVITRACK_Backups')">
                             <i class="fas fa-copy me-1"></i>Documents Folder
                         </button>
-                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupLocation('C:\\Users\\' + getCurrentUser() + '\\Desktop\\AVICAST_Backups')">
+                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setBackupLocation('C:\\Users\\' + getCurrentUser() + '\\Desktop\\AVITRACK_Backups')">
                             <i class="fas fa-copy me-1"></i>Desktop Folder
                         </button>
                     </div>
@@ -761,10 +761,10 @@ function browseForBackupFile() {
     // Show helpful message about manual path entry
     const message = 'Enter the full path to your backup file manually.\n\n' +
                    'Examples:\n' +
-                   '• C:\\AVICAST_Backups\\avicast_full_20251016.zip\n' +
-                   '• D:\\Backups\\AVICAST\\avicast_full_20251016.zip\n' +
-                   '• C:\\Users\\Public\\AVICAST_Backups\\avicast_full_20251016.zip\n' +
-                   '• \\\\server\\backups\\avicast\\avicast_full_20251016.zip\n\n' +
+                   '• C:\\AVITRACK_Backups\\AVITRACK_full_20251016.zip\n' +
+                   '• D:\\Backups\\AVITRACK\\AVITRACK_full_20251016.zip\n' +
+                   '• C:\\Users\\Public\\AVITRACK_Backups\\AVITRACK_full_20251016.zip\n' +
+                   '• \\\\server\\backups\\AVITRACK\\AVITRACK_full_20251016.zip\n\n' +
                    'Tip: Use the quick-copy buttons below for common paths.';
     
     alert(message);
@@ -994,12 +994,12 @@ function browseForFolder() {
     // Show comprehensive directory browsing guidance
     const message = 'Directory Browser Guide:\n\n' +
                    '📁 COMMON BACKUP LOCATIONS:\n' +
-                   '• C:\\AVICAST_Backups (Local drive)\n' +
-                   '• D:\\Backups\\AVICAST (External drive)\n' +
-                   '• C:\\Users\\Public\\AVICAST_Backups (Shared folder)\n' +
-                   '• \\\\server\\backups\\avicast (Network drive)\n' +
-                   '• C:\\Users\\[YourName]\\Documents\\AVICAST_Backups (Personal)\n' +
-                   '• C:\\Users\\[YourName]\\Desktop\\AVICAST_Backups (Desktop)\n\n' +
+                   '• C:\\AVITRACK_Backups (Local drive)\n' +
+                   '• D:\\Backups\\AVITRACK (External drive)\n' +
+                   '• C:\\Users\\Public\\AVITRACK_Backups (Shared folder)\n' +
+                   '• \\\\server\\backups\\AVITRACK (Network drive)\n' +
+                   '• C:\\Users\\[YourName]\\Documents\\AVITRACK_Backups (Personal)\n' +
+                   '• C:\\Users\\[YourName]\\Desktop\\AVITRACK_Backups (Desktop)\n\n' +
                    '💡 TIPS:\n' +
                    '• Use quick-copy buttons above for common paths\n' +
                    '• Ensure directory exists and is writable\n' +

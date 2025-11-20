@@ -1,18 +1,18 @@
 {% extends "admin/base.html" %}
 {% load static %}
 
-{% block title %}{{ site_title|default:"AVICAST System Administration" }} | {{ site_header|default:"AVICAST Admin" }}{% endblock %}
+{% block title %}{{ site_title|default:"AVITRACK System Administration" }} | {{ site_header|default:"AVITRACK Admin" }}{% endblock %}
 
 {% block extrastyle %}
     {{ block.super }}
-    <link rel="stylesheet" type="text/css" href="{% static 'admin/css/avicast-admin.css' %}">
-    <link rel="stylesheet" type="text/css" href="{% static 'admin/css/avicast-modern-system.css' %}">
-    <link rel="stylesheet" type="text/css" href="{% static 'admin/css/avicast-professional-forms.css' %}">
+    <link rel="stylesheet" type="text/css" href="{% static 'admin/css/AVITRACK-admin.css' %}">
+    <link rel="stylesheet" type="text/css" href="{% static 'admin/css/AVITRACK-modern-system.css' %}">
+    <link rel="stylesheet" type="text/css" href="{% static 'admin/css/AVITRACK-professional-forms.css' %}">
 {% endblock %}
 
 {% block extrahead %}
     {{ block.super }}
-    <script src="{% static 'admin/js/avicast-global-sidebar.js' %}"></script>
+    <script src="{% static 'admin/js/AVITRACK-global-sidebar.js' %}"></script>
     <script>
         // Prevent theme flash - force light theme immediately (safe for early head execution)
         (function() {
@@ -35,7 +35,7 @@
 {% block header %}
     <div id="header">
         <div id="site-name">
-            <a href="/admin/">AVICAST System Administration</a>
+            <a href="/admin/">AVITRACK System Administration</a>
         </div>
         <div id="user-tools">
             {% if user.is_authenticated %}

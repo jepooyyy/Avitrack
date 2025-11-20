@@ -9,7 +9,11 @@
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
                         <h5 class="mb-0">
-                            <i class="fas fa-user-plus me-2"></i>{{ title }}
+                            {% if form.instance.pk %}
+                                <i class="fas fa-user-edit me-2"></i>{{ title }}
+                            {% else %}
+                                <i class="fas fa-user-plus me-2"></i>{{ title }}
+                            {% endif %}
                         </h5>
                         {% if subtitle %}
                         <small class="opacity-75">{{ subtitle }}</small>
@@ -144,7 +148,11 @@
                             <i class="fas fa-times me-2"></i>Cancel
                         </a>
                         <button type="submit" class="btn btn-primary">
-                            <i class="fas fa-save me-2"></i>Add User
+                            {% if form.instance.pk %}
+                                <i class="fas fa-save me-2"></i>Update User
+                            {% else %}
+                                <i class="fas fa-user-plus me-2"></i>Add User
+                            {% endif %}
                         </button>
                     </div>
                 </form>
