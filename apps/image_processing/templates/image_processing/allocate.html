@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}Allocate to Census - AVICAST{% endblock %}
+{% block title %}Allocate to Census - AVITRACK{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -865,6 +865,22 @@ let currentBboxUrl = '';
 let currentSelectedResult = null;
 let selectedResults = new Set();
 
+// Helper function to get CSRF token
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
 // Load saved selections from localStorage on page load
 function loadSavedSelections() {
     const savedSelections = localStorage.getItem('allocation_selections');
@@ -996,20 +1012,33 @@ async function loadYearsForSite(siteId) {
 
 // Update years and months when site is selected
 function updateYearsAndMonths(year) {
-    const form = document.getElementById('allocationForm');
-    const siteSelect = form.querySelector('select[name="site_id"]');
+    // Try to find the form - could be smartAllocationForm or regular form
+    const form = document.getElementById('smartAllocationForm') || document.querySelector('form[method="post"]');
     const monthSelect = document.getElementById('monthSelect');
 
     if (!year) {
-        monthSelect.disabled = true;
-        monthSelect.innerHTML = '<option value="">Select month...</option>';
+        if (monthSelect) {
+            monthSelect.disabled = true;
+            monthSelect.innerHTML = '<option value="">Select month...</option>';
+        }
         return;
     }
 
-    const siteId = siteSelect.value;
+    // Find site select from the form or from the page
+    let siteSelect = null;
+    if (form) {
+        siteSelect = form.querySelector('select[name="site_id"]');
+    } else {
+        siteSelect = document.querySelector('select[name="site_id"]');
+    }
+    
+    const siteId = siteSelect ? siteSelect.value : null;
+    
     if (!siteId) {
-        monthSelect.disabled = true;
-        monthSelect.innerHTML = '<option value="">Select site first...</option>';
+        if (monthSelect) {
+            monthSelect.disabled = true;
+            monthSelect.innerHTML = '<option value="">Select site first...</option>';
+        }
         return;
     }
 
@@ -1021,7 +1050,8 @@ async function loadMonthsForSiteYear(siteId, year) {
     const monthSelect = document.getElementById('monthSelect');
 
     try {
-        const response = await fetch(`/image-processing/allocate/site/${siteId}/year/${year}/months/`);
+        const url = `/image-processing/allocate/site/${siteId}/year/${year}/months/`;
+        const response = await fetch(url);
         const data = await response.json();
 
         if (data.months && data.months.length > 0) {
@@ -1186,6 +1216,9 @@ function smartAllocate() {
     const allocationContent = document.getElementById('allocation-content');
     allocationContent.innerHTML = generateSmartAllocationForm();
     
+    // Don't attach submit handler - let form submit naturally
+    // The server redirect will handle clearing state after submission
+    
     // Auto-scroll to allocation panel on mobile devices
     setTimeout(() => {
         if (isMobileView()) {
@@ -1214,7 +1247,7 @@ function generateSmartAllocationForm() {
             </h6>
             
             <form method="post" id="smartAllocationForm">
-                {% csrf_token %}
+                <input type="hidden" name="csrfmiddlewaretoken" value="${getCookie('csrftoken')}">
                 ${selectedArray.map(id => `<input type="hidden" name="result_ids" value="${id}">`).join('')}
                 
                 <div class="mb-3">
@@ -1289,9 +1322,42 @@ function clearSelectionsAfterAllocation() {
     updateBatchControls();
 }
 
+// Handle form submission to clear selections
+function handleAllocationSubmit(event) {
+    // Clear selections immediately when form submits
+    // This prevents the "still selected" issue after allocation
+    clearSelectionsAfterAllocation();
+    
+    // Allow the form to submit normally
+    // Don't prevent default or return false
+    return true;
+}
+
+// Alternative: attach handler after form is generated to avoid form not connected issues
+function attachAllocationSubmitHandler() {
+    const form = document.getElementById('smartAllocationForm');
+    if (form && !form.hasAttribute('data-handler-attached')) {
+        form.addEventListener('submit', function(e) {
+            clearSelectionsAfterAllocation();
+        });
+        form.setAttribute('data-handler-attached', 'true');
+    }
+}
+
 // Initialize page - load saved selections when page loads
 document.addEventListener('DOMContentLoaded', function() {
-    loadSavedSelections();
+    // Check if this is a redirect from successful allocation
+    // If URL has no hash or specific params, clear selections
+    const urlParams = new URLSearchParams(window.location.search);
+    const isRedirect = urlParams.has('allocated');
+    
+    if (isRedirect) {
+        clearSavedSelections();
+        updateBatchControls();
+        resetAllocationPanel();
+    } else {
+        loadSavedSelections();
+    }
 });
 </script>
 {% endblock %}
