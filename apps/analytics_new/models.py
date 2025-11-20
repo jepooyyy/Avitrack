@@ -364,6 +364,7 @@ class ReportConfiguration(models.Model):
         ("CONSERVATION_STATUS", "Conservation Status Report"),
         ("MONTHLY_SUMMARY", "Monthly Summary Report"),
         ("ANNUAL_REVIEW", "Annual Review Report"),
+        ("ASIAN_WATERFOWL_CENSUS", "Asian Waterfowl Census Form"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -378,7 +379,7 @@ class ReportConfiguration(models.Model):
     date_range_end = models.DateField(null=True, blank=True)
 
     # Output format
-    output_format = models.CharField(max_length=10, default="HTML", help_text="HTML, PDF, EXCEL")
+    output_format = models.CharField(max_length=10, default="HTML", help_text="HTML, PDF, EXCEL, DOCX")
     include_charts = models.BooleanField(default=True)
     include_maps = models.BooleanField(default=True)
     include_raw_data = models.BooleanField(default=False)
