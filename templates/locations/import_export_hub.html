@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}Import/Export Census Data - AVICAST{% endblock %}
+{% block title %}Import/Export Census Data - AVITRACK{% endblock %}
 
 {% block content %}
 <div class="container-fluid py-4">
@@ -39,7 +39,7 @@
         <div class="col-md-3 mb-3">
             <div class="card border-0 shadow-sm">
                 <div class="card-body text-center">
-                    <i class="fas fa-feather-alt fa-2x text-light mb-2"></i>
+                    <i class="fas fa-feather-alt fa-2x text-success mb-2"></i>
                     <h4 class="mb-1">{{ total_observations }}</h4>
                     <small class="text-muted">Total Observations</small>
                 </div>
@@ -48,7 +48,7 @@
         <div class="col-md-3 mb-3">
             <div class="card border-0 shadow-sm">
                 <div class="card-body text-center">
-                    <i class="fas fa-paw fa-2x text-light mb-2"></i>
+                    <i class="fas fa-paw fa-2x text-success mb-2"></i>
                     <h4 class="mb-1">{{ total_species }}</h4>
                     <small class="text-muted">Species Recorded</small>
                 </div>
@@ -128,9 +128,9 @@
     <!-- Instructions Section -->
     <div class="row">
         <div class="col-12">
-            <div class="card border-primary">
-                <div class="card-header bg-dark text-white">
-                    <h5 class="mb-0"><i class="fas fa-book-reader me-2"></i>Quick Start Guide</h5>
+            <div class="card border-0 shadow-sm" style="border: 1px solid #e0e0e0 !important;">
+                <div class="card-header bg-white" style="background: #f8f9fa !important; border-bottom: 2px solid #28a745 !important;">
+                    <h5 class="mb-0" style="color: #495057 !important;"><i class="fas fa-book-reader me-2 text-success"></i>Quick Start Guide</h5>
                 </div>
                 <div class="card-body">
                     <div class="row">

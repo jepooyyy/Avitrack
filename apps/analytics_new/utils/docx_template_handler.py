@@ -6,7 +6,6 @@ import os
 from docx import Document
 from django.conf import settings
 from typing import Dict, List, Optional
-from typing import Dict, List, Optional
 
 
 class DocxTemplateHandler:
@@ -49,22 +48,19 @@ class DocxTemplateHandler:
         
         table1 = doc.tables[0]
 
-        # Fill site name
-        if "site_name" in site_data:
-            row, col = self.SITE_FIELD_MAPPINGS["site_name"]["row"], self.SITE_FIELD_MAPPINGS["site_name"]["col"]
-            if row <= len(table1.rows) and col <= len(table1.rows[row - 1].cells):
-                table1.rows[row - 1].cells[col - 1].text = str(site_data["site_name"])
-
         # Helper function to safely fill a cell
         def safe_fill_cell(field_key):
             if field_key in site_data:
                 row, col = self.SITE_FIELD_MAPPINGS[field_key]["row"], self.SITE_FIELD_MAPPINGS[field_key]["col"]
-                if row <= len(table1.rows):
+                # Bounds checking: row and col are 1-based, convert to 0-based indices
+                # Valid range: 1 <= row <= len(table1.rows), 1 <= col <= len(cells)
+                if 1 <= row <= len(table1.rows):
                     row_obj = table1.rows[row - 1]
-                    if col <= len(row_obj.cells):
+                    if 1 <= col <= len(row_obj.cells):
                         row_obj.cells[col - 1].text = str(site_data[field_key])
 
-        # Fill all fields safely
+        # Fill all fields safely using consistent helper function
+        safe_fill_cell("site_name")
         safe_fill_cell("coordinates")
         safe_fill_cell("province")
         safe_fill_cell("nearest_town")
@@ -82,9 +78,13 @@ class DocxTemplateHandler:
             return None
             
         # Try to match by common name or scientific name
-        species_lower = species_name.lower()
-        # Extract significant words (longer than 3 chars)
-        species_words = [word for word in species_lower.split() if len(word) > 3]
+        species_lower = species_name.lower().strip()
+        # Extract words (prioritize longer words but include all words)
+        all_words = species_lower.split()
+        # Get significant words (longer than 3 chars) and all words
+        significant_words = [word for word in all_words if len(word) > 3]
+        # Use significant words if available, otherwise use all words (handles short names)
+        species_words = significant_words if significant_words else all_words
 
         for row_idx, row in enumerate(table.rows):
             # Species names are typically in Column 2 (index 1)
@@ -92,8 +92,11 @@ class DocxTemplateHandler:
                 cell_text = row.cells[1].text.strip()
                 if cell_text:
                     cell_lower = cell_text.lower()
-                    # Check if any significant word from species name appears in cell
-                    if any(word in cell_lower for word in species_words):
+                    # Check if any word from species name appears in cell
+                    # Also check for exact match or contains the full species name
+                    if (any(word in cell_lower for word in species_words) or 
+                        species_lower in cell_lower or 
+                        cell_lower in species_lower):
                         # Check if next cell (Column 3, index 2) is empty (count field)
                         if len(row.cells) > 2:
                             count_cell = row.cells[2]

@@ -924,20 +924,24 @@ def docx_template_mapper_view(request):
                 'site_name': site.name or '',
                 'province': getattr(site, 'province', '') or '',
                 'nearest_town': getattr(site, 'nearest_town', '') or '',
-                'coordinates': f"{site.latitude}, {site.longitude}" if hasattr(site, 'latitude') and site.latitude else '',
+                'coordinates': f"{site.latitude}, {site.longitude}" if hasattr(site, 'latitude') and site.latitude is not None else '',
                 'altitude': getattr(site, 'altitude', '') or '',
                 'area': getattr(site, 'area_hectares', '') or '',
                 'site_code': getattr(site, 'site_code', '') or '',
-                'time_started': selected_census.census_date.strftime('%H:%M') if selected_census.census_date else '',
+                'time_started': '',  # DateField has no time component - leave blank or enter manually
                 'time_ended': '',  # Can be calculated or left blank
             }
             
-            # Get bird counts first to calculate totals
+            # Get bird counts once and reuse for both totals and field data
             observations = CensusObservation.objects.filter(census=selected_census).select_related('species')
+            # Convert to list to ensure consistency (query is evaluated once)
+            observations_list = list(observations)
+            
+            # Calculate totals from the same query
             total_birds_count = 0
             species_set = set()
             
-            for obs in observations:
+            for obs in observations_list:
                 total_birds_count += obs.count
                 species_name = obs.species.name if obs.species else obs.species_name
                 if species_name:
@@ -956,10 +960,8 @@ def docx_template_mapper_view(request):
                     'type': 'site_detail',
                 })
             
-            # Get bird counts from census observations
-            observations = CensusObservation.objects.filter(census=selected_census).select_related('species')
-            
-            for obs in observations:
+            # Build bird count field data using the same observations query
+            for obs in observations_list:
                 species_name = obs.species.name if obs.species else obs.species_name
                 scientific_name = obs.species.scientific_name if obs.species and obs.species.scientific_name else ''
                 count = obs.count
@@ -1015,7 +1017,7 @@ def generate_docx_report(request):
             'altitude': str(getattr(site, 'altitude', '')) if getattr(site, 'altitude', None) else '',
             'area': str(getattr(site, 'area_hectares', '')) if getattr(site, 'area_hectares', None) else '',
             'site_code': getattr(site, 'site_code', '') or '',
-            'time_started': census.census_date.strftime('%H:%M') if census.census_date else '',
+            'time_started': '',  # DateField has no time component - leave blank or enter manually
             'time_ended': '',  # Can be left blank or calculated
         }
         

@@ -1,0 +1,853 @@
+{% extends 'base.html' %}
+
+{% block title %}Review Results - AVITRACK{% endblock %}
+
+{% block extra_head %}
+<!-- Prevent caching for dynamic content -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+
+<!-- Consolidated CSS Architecture for Review Page Layout -->
+<style>
+    /* ==========================================
+       FOUNDATION: CSS RESET & BASE CONSTRAINTS
+       ========================================== */
+    
+    /* CRITICAL: Override base template main-content constraints */
+    .main-content {
+        overflow-x: hidden !important;
+        max-width: calc(100vw - 280px) !important; /* Sidebar width compensation */
+        width: calc(100vw - 280px) !important;
+        box-sizing: border-box !important;
+    }
+    
+    /* Base container constraints - CRITICAL for >3 items */
+    .container-fluid {
+        overflow-x: hidden !important;
+        max-width: 100% !important;
+        width: 100% !important;
+        position: relative !important;
+        box-sizing: border-box !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+    }
+    
+    /* Universal box-sizing for all elements */
+    .container-fluid *,
+    .container-fluid *::before,
+    .container-fluid *::after {
+        box-sizing: border-box !important;
+        max-width: 100% !important;
+    }
+    
+    /* ==========================================
+       LAYOUT SYSTEM: FLEXBOX & GRID CONSTRAINTS
+       ========================================== */
+    
+    /* Bootstrap row constraints - prevents overflow with multiple items */
+    .row {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        max-width: 100% !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        box-sizing: border-box !important;
+    }
+    
+    /* Column constraints - ensures proportional shrinking */
+    .row > [class*="col-"] {
+        flex: 0 0 auto !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+        padding-left: 0.75rem !important;
+        padding-right: 0.75rem !important;
+    }
+    
+    /* First/last column edge cases */
+    .row > [class*="col-"]:first-child {
+        padding-left: 0 !important;
+    }
+    
+    .row > [class*="col-"]:last-child {
+        padding-right: 0 !important;
+    }
+    
+    /* ==========================================
+       CARD SYSTEM: REVIEW CARD CONSTRAINTS
+       ========================================== */
+    
+    /* Review card container - CRITICAL for >3 items */
+    .review-card {
+        max-width: 100% !important;
+        width: 100% !important;
+        overflow: hidden !important;
+        box-sizing: border-box !important;
+        margin-bottom: 1.5rem !important;
+    }
+    
+    /* Card body constraints */
+    .review-card .card-body {
+        max-width: 100% !important;
+        overflow: hidden !important;
+        box-sizing: border-box !important;
+        padding: 1rem !important;
+    }
+    
+    /* Card row constraints */
+    .review-card .row {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        max-width: 100% !important;
+    }
+    
+    /* ==========================================
+       CONTENT AREAS: TEXT & IMAGE CONSTRAINTS
+       ========================================== */
+    
+    /* Text content constraints */
+    .card-body p,
+    .card-body div,
+    .card-body span,
+    .card-title {
+        max-width: 100% !important;
+        overflow-wrap: break-word !important;
+        word-wrap: break-word !important;
+        word-break: break-word !important;
+        box-sizing: border-box !important;
+    }
+    
+    /* Image container constraints */
+    .image-container {
+        width: 100% !important;
+        height: 400px !important;
+        max-width: 100% !important;
+        overflow: hidden !important;
+        box-sizing: border-box !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+    
+    .image-container img {
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: cover !important;
+        object-position: center !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+    
+    /* ==========================================
+       ACTION AREAS: BUTTON & FORM CONSTRAINTS
+       ========================================== */
+    
+    /* Review actions container */
+    .review-actions {
+        max-width: 100% !important;
+        overflow: hidden !important;
+        box-sizing: border-box !important;
+    }
+    
+    .review-actions .row {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        max-width: 100% !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+    }
+    
+    /* Button constraints */
+    .review-actions .btn {
+        min-height: 38px !important;
+        font-size: 0.875rem !important;
+        flex-shrink: 1 !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+    
+    /* Button column constraints */
+    .review-actions .col-lg-3,
+    .review-actions .col-md-6,
+    .review-actions .col-sm-6 {
+        max-width: 100% !important;
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        box-sizing: border-box !important;
+        padding-left: 0.25rem !important;
+        padding-right: 0.25rem !important;
+    }
+    
+    /* Button column edge cases */
+    .review-actions .row > [class*="col-"]:first-child {
+        padding-left: 0 !important;
+    }
+    
+    .review-actions .row > [class*="col-"]:last-child {
+        padding-right: 0 !important;
+    }
+    
+    /* ==========================================
+       UTILITY CLASSES: OVERFLOW PREVENTION
+       ========================================== */
+    
+    /* Badge constraints */
+    .badge {
+        max-width: 100% !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+        box-sizing: border-box !important;
+    }
+    
+    /* Button group constraints */
+    .btn-group {
+        max-width: 100% !important;
+        overflow: hidden !important;
+        box-sizing: border-box !important;
+    }
+    
+    /* Border container constraints */
+    .border.rounded.p-3 {
+        max-width: 100% !important;
+        overflow: hidden !important;
+        box-sizing: border-box !important;
+    }
+    
+    /* Scrollable content areas */
+    .scrollable-content {
+        max-height: 120px !important;
+        overflow-y: auto !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+    
+    /* ==========================================
+       RESPONSIVE BREAKPOINTS: MULTI-ITEM SCALING
+       ========================================== */
+    
+    /* Small screens: Stack everything */
+    @media (max-width: 768px) {
+        .main-content {
+            max-width: 100vw !important;
+            width: 100vw !important;
+        }
+        
+        .container-fluid {
+            max-width: 100% !important;
+            padding-left: 0.75rem !important;
+            padding-right: 0.75rem !important;
+        }
+        
+        .review-actions .col-lg-3,
+        .review-actions .col-md-6 {
+            flex: 1 1 100% !important;
+            max-width: 100% !important;
+            margin-bottom: 0.5rem !important;
+        }
+    }
+    
+    /* Medium screens: Optimize for 3+ items */
+    @media (min-width: 769px) and (max-width: 1200px) {
+        .review-card .col-lg-4 {
+            flex: 0 0 35% !important;
+            max-width: 35% !important;
+        }
+        
+        .review-card .col-lg-8 {
+            flex: 0 0 65% !important;
+            max-width: 65% !important;
+        }
+    }
+    
+    /* Large screens: Full layout */
+    @media (min-width: 1201px) {
+        .main-content {
+            max-width: calc(100vw - 280px) !important;
+            width: calc(100vw - 280px) !important;
+        }
+        
+        .container-fluid {
+            max-width: 100% !important;
+        }
+    }
+</style>
+
+<!-- Additional cache-busting for stubborn browsers -->
+<script>
+    // Disable browser back/forward cache for this page
+    window.addEventListener('pageshow', function(event) {
+        if (event.persisted) {
+            window.location.reload();
+        }
+    });
+
+    // Handle timestamp parameter for cache-busting
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.has('t')) {
+        // Page was loaded with cache-busting parameter
+        console.log('Page loaded with cache-busting timestamp:', urlParams.get('t'));
+    }
+</script>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item">
+                <a href="{% url 'home' %}">Home</a>
+            </li>
+            <li class="breadcrumb-item">
+                <a href="{% url 'image_processing:dashboard' %}">Image Processing</a>
+            </li>
+            <li class="breadcrumb-item active">Review Results</li>
+        </ol>
+    </nav>
+
+    <!-- Page Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h2 class="mb-2">
+                        <i class="fas fa-brain text-info me-2"></i>
+                        Review Results
+                    </h2>
+                    <p class="text-muted">Review and validate AI-generated bird species identifications</p>
+                </div>
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-outline-info btn-sm" onclick="refreshPage()">
+                        <i class="fas fa-sync-alt me-1"></i>Refresh
+                    </button>
+                    <a href="{% url 'image_processing:cache_reset' %}" class="btn btn-outline-info btn-sm" target="_blank">
+                        <i class="fas fa-exclamation-triangle me-1"></i>Cache Issues?
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if pending_results %}
+    <!-- Results Needing Review -->
+    <div class="row">
+        {% for result in pending_results %}
+        <div class="col-12 mb-4">
+            <div class="card border-0 shadow-sm review-card">
+                <div class="row">
+                    <div class="col-lg-4 col-md-5" style="max-width: 400px;">
+                        {% if result.image_upload.image_file %}
+                            <div class="position-relative image-container">
+                                <img src="{{ result.image_upload.image_file.url }}"
+                                     class="img-fluid rounded-start"
+                                     alt="{{ result.image_upload.title }}"
+                                     id="review-image-{{ result.id }}"
+                                     data-original-url="{{ result.image_upload.image_file.url }}"
+                                     data-bbox-url="/image-processing/image-with-bbox/{{ result.id }}/?t={{ result.created_at|date:'U' }}"
+                                     onclick="openImageModal('{{ result.image_upload.image_file.url }}', '{{ result.image_upload.title }}', '{{ result.id }}')"
+                                     title="Click to view full size">
+                                <div class="position-absolute top-0 end-0 m-2">
+                                    <div class="btn-group btn-group-sm shadow" role="group" style="box-shadow: 0 2px 8px rgba(0,0,0,0.3) !important;">
+                                        <button type="button" class="btn btn-primary btn-sm active"
+                                                onclick="toggleBoundingBox('{{ result.id }}', 'bbox')"
+                                                title="Show with bounding box">
+                                            <i class="fas fa-search-plus"></i> Box
+                                        </button>
+                                        <button type="button" class="btn btn-secondary btn-sm"
+                                                onclick="toggleBoundingBox('{{ result.id }}', 'original')"
+                                                title="Show original image">
+                                            <i class="fas fa-image"></i> Original
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        {% else %}
+                            <div class="d-flex align-items-center justify-content-center bg-light rounded-start image-container">
+                                <div class="text-center text-muted">
+                                    <i class="fas fa-image fa-3x mb-3"></i>
+                                    <p>No image available</p>
+                                </div>
+                            </div>
+                        {% endif %}
+                    </div>
+                    <div class="col-lg-8 col-md-7" style="min-width: 0;">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div class="flex-grow-1 me-3" style="min-width: 0;">
+                                    <h5 class="card-title text-truncate" title="{{ result.image_upload.title }}">{{ result.image_upload.title }}</h5>
+                                    {% if result.image_upload.site_hint %}
+                                        <p class="text-muted mb-2 text-truncate" title="{{ result.image_upload.site_hint }}">{{ result.image_upload.site_hint }}</p>
+                                    {% endif %}
+                                </div>
+                                <span class="badge fs-6 {% if result.review_decision == 'PENDING' %}bg-secondary{% elif result.review_decision == 'APPROVED' %}bg-success{% elif result.review_decision == 'REJECTED' %}bg-danger{% else %}bg-info{% endif %}">
+                                    {{ result.get_review_decision_display }}
+                                </span>
+                            </div>
+                            
+                            <!-- Review Information Display -->
+                            {% if result.review_decision != 'PENDING' %}
+                                <div class="alert alert-info mb-3">
+                                    <h6 class="alert-heading">
+                                        <i class="fas fa-clipboard-check me-1"></i>Review Information
+                                    </h6>
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <p class="mb-1"><strong>Reviewed by:</strong> {{ result.reviewed_by.get_full_name|default:result.reviewed_by.username }}</p>
+                                            <p class="mb-0"><strong>Reviewed at:</strong> {{ result.reviewed_at|date:"M j, Y g:i A" }}</p>
+                                        </div>
+                                        <div class="col-md-6">
+                                            {% if result.review_decision == 'OVERRIDDEN' %}
+                                                <p class="mb-1"><strong>Original Species:</strong> {{ result.detected_species }}</p>
+                                                <p class="mb-1"><strong>Corrected Species:</strong> {{ result.overridden_species }}</p>
+                                                <p class="mb-0"><strong>Corrected Count:</strong> {{ result.overridden_count }}</p>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                    {% if result.review_notes %}
+                                        <hr>
+                                        <p class="mb-0"><strong>Review Notes:</strong></p>
+                                        <div class="p-2 bg-white rounded border scrollable-content">
+                                            <small class="text-muted">{{ result.review_notes }}</small>
+                                        </div>
+                                    {% endif %}
+                                    {% if result.override_reason %}
+                                        <hr>
+                                        <p class="mb-0"><strong>Override Reason:</strong></p>
+                                        <div class="p-2 bg-white rounded border scrollable-content">
+                                            <small class="text-muted">{{ result.override_reason }}</small>
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
+                            </div>
+
+                            <!-- AI Results -->
+                            <div class="row mb-3">
+                                <div class="col-md-4">
+                                    <div class="border rounded p-3 bg-light">
+                                        <h6 class="fw-bold text-info mb-2">
+                                            <i class="fas fa-robot me-1"></i>AI Detection
+                                        </h6>
+                                        <p class="mb-1"><strong>Species:</strong> <span class="text-break">{{ result.detected_species }}</span></p>
+                                        <p class="mb-1"><strong>Count:</strong> {{ result.total_detections }}</p>
+                                        <p class="mb-1"><strong>Confidence:</strong> {{ result.confidence_score_display|floatformat:1 }}%</p>
+                                        <p class="mb-0"><strong>Model:</strong> <span class="text-break">{{ result.ai_model_used }}</span></p>
+                                    </div>
+                                </div>
+                                <div class="col-md-8">
+                                    <div class="border rounded p-3">
+                                        <h6 class="fw-bold text-success mb-2">
+                                            <i class="fas fa-search me-1"></i>Detection Details
+                                        </h6>
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <small class="text-muted">Bounding Boxes ({{ result.bounding_box|length }}):</small>
+                                                <div class="bg-white p-2 rounded border scrollable-content">
+                                                    {% if result.bounding_box %}
+                                                        {% for bbox in result.bounding_box %}
+                                                            <code class="small d-block mb-1">
+                                                                Box {{ forloop.counter }}: x={{ bbox.x|default:"N/A" }}, y={{ bbox.y|default:"N/A" }}, w={{ bbox.width|default:"N/A" }}, h={{ bbox.height|default:"N/A" }}
+                                                            </code>
+                                                        {% endfor %}
+                                                    {% else %}
+                                                        <code class="small">No bounding boxes</code>
+                                                    {% endif %}
+                                                </div>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <small class="text-muted">Processing Info:</small>
+                                                <div class="bg-white p-2 rounded border">
+                                                    <code class="small d-block mb-1">
+                                                        Time: {{ result.inference_time|default:"N/A" }}s
+                                                    </code>
+                                                    <code class="small d-block mb-1">
+                                                        Device: {{ result.processing_device }}
+                                                    </code>
+                                                    <code class="small d-block">
+                                                        Created: {{ result.created_at|date:"M j, Y g:i A" }}
+                                                    </code>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Review Actions -->
+                            {% if result.review_decision == 'PENDING' %}
+                            <div class="border rounded p-3 bg-light review-actions">
+                                <h6 class="fw-bold mb-3">
+                                    <i class="fas fa-clipboard-check me-1"></i>Your Decision
+                                </h6>
+                                <div class="row">
+                                    <div class="col-lg-3 col-md-6 col-sm-6">
+                                        <button class="btn btn-success w-100 review-btn"
+                                                data-result-id="{{ result.id }}"
+                                                data-action="approve"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#reviewModal">
+                                            <i class="fas fa-check me-1"></i>Approve
+                                        </button>
+                                    </div>
+                                    <div class="col-lg-3 col-md-6 col-sm-6">
+                                        <button class="btn btn-danger w-100 review-btn"
+                                                data-result-id="{{ result.id }}"
+                                                data-action="reject"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#reviewModal">
+                                            <i class="fas fa-times me-1"></i>Reject
+                                        </button>
+                                    </div>
+                                    <div class="col-lg-3 col-md-6 col-sm-6">
+                                        <button class="btn btn-info w-100 review-btn"
+                                                data-result-id="{{ result.id }}"
+                                                data-action="override"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#overrideModal">
+                                            <i class="fas fa-edit me-1"></i>Override
+                                        </button>
+                                    </div>
+                                    <div class="col-lg-3 col-md-6 col-sm-6">
+                                        <button class="btn btn-outline-danger w-100"
+                                                onclick="confirmDeleteResult('{{ result.id }}', '{{ result.image_upload.title }}')">
+                                            <i class="fas fa-trash me-1"></i>Delete
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            {% else %}
+                            <!-- Already Reviewed -->
+                            <div class="border rounded p-3 bg-light">
+                                <h6 class="fw-bold mb-2">
+                                    <i class="fas fa-check-circle me-1"></i>Review Completed
+                                </h6>
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <p class="mb-1"><strong>Decision:</strong> {{ result.get_review_decision_display }}</p>
+                                        <p class="mb-1"><strong>Reviewed by:</strong> {{ result.reviewed_by.get_full_name }}</p>
+                                        <p class="mb-0"><strong>Date:</strong> {{ result.reviewed_at|date:"M j, Y g:i A" }}</p>
+                                    </div>
+                                    <div class="col-md-6">
+                                        {% if result.review_notes %}
+                                            <p class="mb-0"><strong>Notes:</strong> {{ result.review_notes }}</p>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <!-- No Results Message -->
+    <div class="row mb-4 justify-content-center">
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm text-center">
+                <div class="card-body py-5">
+                    <i class="fas fa-brain text-muted fa-4x mb-4"></i>
+                    <h4 class="text-muted">No Results Need Review</h4>
+                    <p class="text-muted mb-4">All AI results have been reviewed. Process more images to see results here.</p>
+                    <a href="{% url 'image_processing:process' %}" class="btn btn-info btn-lg">
+                        <i class="fas fa-search me-2"></i>Process More Images
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Review Modals -->
+    <div class="modal fade" id="reviewModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Review AI Result</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <input type="hidden" name="result_id" id="reviewResultId">
+                        <input type="hidden" name="action" id="reviewAction">
+                        <div class="mb-3">
+                            <label for="reviewNotes" class="form-label">Notes (Optional)</label>
+                            <textarea class="form-control" name="notes" id="reviewNotes" rows="3"
+                                      placeholder="Add notes about your decision..."></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-info">Submit Review</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Override Modal -->
+    <div class="modal fade" id="overrideModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Override AI Result</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post" action="{% url 'image_processing:review' %}">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <input type="hidden" name="result_id" id="overrideResultId">
+                        <input type="hidden" name="action" value="override">
+                        <div class="mb-3">
+                            <label for="{{ override_form.new_species.id_for_label }}" class="form-label">Correct Species</label>
+                            {{ override_form.new_species }}
+                            {% if override_form.new_species.errors %}
+                                <div class="invalid-feedback d-block">{{ override_form.new_species.errors.0 }}</div>
+                            {% endif %}
+                        </div>
+                        <div class="mb-3">
+                            <label for="{{ override_form.new_count.id_for_label }}" class="form-label">Correct Count</label>
+                            {{ override_form.new_count }}
+                            {% if override_form.new_count.errors %}
+                                <div class="invalid-feedback d-block">{{ override_form.new_count.errors.0 }}</div>
+                            {% endif %}
+                        </div>
+                        <div class="mb-3">
+                            <label for="{{ override_form.override_reason.id_for_label }}" class="form-label">Reason for Override</label>
+                            {{ override_form.override_reason }}
+                            {% if override_form.override_reason.errors %}
+                                <div class="invalid-feedback d-block">{{ override_form.override_reason.errors.0 }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-info">Override Result</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Image Preview Modal -->
+<div class="modal fade" id="imagePreviewModal" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title" id="imageModalTitle">
+                    <i class="fas fa-image me-2"></i>Image Preview
+                </h5>
+                <div class="btn-group me-2 shadow" role="group" style="box-shadow: 0 2px 8px rgba(0,0,0,0.3) !important;">
+                    <button type="button" class="btn btn-secondary btn-sm" id="modalOriginalBtn"
+                            onclick="switchModalImage('original')">
+                        <i class="fas fa-image"></i> Original
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm active" id="modalBboxBtn"
+                            onclick="switchModalImage('bbox')">
+                        <i class="fas fa-search-plus"></i> With Boxes
+                    </button>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0 d-flex justify-content-center align-items-center" style="min-height: 70vh; background-color: #f8f9fa;">
+                <img id="modalImage" 
+                     class="img-fluid" 
+                     style="max-width: 100%; max-height: 70vh; object-fit: contain;"
+                     alt="Preview">
+            </div>
+            <div class="modal-footer bg-light">
+                <div class="d-flex justify-content-between w-100">
+                    <div>
+                        <small class="text-muted">
+                            <i class="fas fa-info-circle me-1"></i>
+                            Click outside the image or press ESC to close
+                        </small>
+                    </div>
+                    <div>
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                            <i class="fas fa-times me-1"></i>Close
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Result Confirmation Modal -->
+<div class="modal fade" id="deleteResultModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-exclamation-triangle me-2"></i>Delete Result
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p><strong>Are you sure you want to delete this result entirely?</strong></p>
+                <p class="mb-2">Image: <span id="deleteResultImageTitle" class="fw-bold"></span></p>
+                <div class="alert alert-danger">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    <strong>Warning:</strong> This will permanently delete:
+                    <ul class="mb-0 mt-2">
+                        <li>The image and all processing data</li>
+                        <li>AI detection results</li>
+                        <li>Review decisions and notes</li>
+                        <li>Any associated census data (if allocated)</li>
+                    </ul>
+                </div>
+                <p class="text-danger"><strong>This action cannot be undone!</strong></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <form id="deleteResultForm" method="post" style="display: inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger">
+                        <i class="fas fa-trash me-1"></i>Delete Result
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Global variables for modal image switching
+let currentModalResultId = null;
+let currentModalOriginalUrl = null;
+let currentModalBboxUrl = null;
+
+// Open image preview modal
+function openImageModal(imageUrl, imageTitle, resultId) {
+    // Set global variables
+    currentModalResultId = resultId;
+    currentModalOriginalUrl = imageUrl;
+    currentModalBboxUrl = `/image-processing/image-with-bbox/${resultId}/?t=${Date.now()}`;
+    
+    // Update modal title
+    document.getElementById('imageModalTitle').innerHTML = `<i class="fas fa-image me-2"></i>${imageTitle}`;
+    
+    // Set initial image (bounding box view by default)
+    const modalImage = document.getElementById('modalImage');
+    modalImage.src = currentModalBboxUrl;
+    
+    // Update button states
+    document.getElementById('modalOriginalBtn').classList.remove('active');
+    document.getElementById('modalBboxBtn').classList.add('active');
+    
+    // Show modal
+    const modal = new bootstrap.Modal(document.getElementById('imagePreviewModal'));
+    modal.show();
+}
+
+// Switch between original and bounding box view in modal
+function switchModalImage(viewType) {
+    const modalImage = document.getElementById('modalImage');
+    const originalBtn = document.getElementById('modalOriginalBtn');
+    const bboxBtn = document.getElementById('modalBboxBtn');
+    
+    if (viewType === 'original') {
+        modalImage.src = currentModalOriginalUrl;
+        originalBtn.classList.add('active');
+        bboxBtn.classList.remove('active');
+        originalBtn.className = originalBtn.className.replace('btn-secondary', 'btn-primary');
+        bboxBtn.className = bboxBtn.className.replace('btn-primary', 'btn-secondary');
+    } else {
+        modalImage.src = currentModalBboxUrl;
+        bboxBtn.classList.add('active');
+        originalBtn.classList.remove('active');
+        bboxBtn.className = bboxBtn.className.replace('btn-secondary', 'btn-primary');
+        originalBtn.className = originalBtn.className.replace('btn-secondary', 'btn-primary');
+    }
+}
+
+// Handle delete result confirmation
+function confirmDeleteResult(resultId, imageTitle) {
+    // Set the image title in the modal
+    document.getElementById('deleteResultImageTitle').textContent = imageTitle;
+    
+    // Set the form action
+    const form = document.getElementById('deleteResultForm');
+    form.action = `/image-processing/review/delete-result/${resultId}/`;
+    
+    // Show the modal
+    const modal = new bootstrap.Modal(document.getElementById('deleteResultModal'));
+    modal.show();
+}
+
+function toggleBoundingBox(resultId, viewType) {
+    const imgElement = document.getElementById(`review-image-${resultId}`);
+    const originalUrl = imgElement.dataset.originalUrl;
+    const bboxUrl = imgElement.dataset.bboxUrl;
+
+    if (viewType === 'original') {
+        // Show original image with proper aspect ratio
+        imgElement.src = originalUrl + '?t=' + Date.now();
+        imgElement.style.objectFit = 'contain';
+        imgElement.style.backgroundColor = '#f8f9fa';
+        
+        // Update button states
+        const bboxBtn = document.querySelector(`button[onclick="toggleBoundingBox('${resultId}', 'bbox')"]`);
+        const originalBtn = document.querySelector(`button[onclick="toggleBoundingBox('${resultId}', 'original')"]`);
+        bboxBtn.classList.remove('active');
+        originalBtn.classList.add('active');
+        bboxBtn.className = bboxBtn.className.replace('btn-primary', 'btn-secondary');
+        originalBtn.className = originalBtn.className.replace('btn-secondary', 'btn-primary');
+    } else {
+        // Show image with bounding boxes
+        imgElement.src = bboxUrl || '/image-processing/image-with-bbox/' + resultId + '/?t=' + Date.now();
+        imgElement.style.objectFit = 'contain';
+        imgElement.style.backgroundColor = '#f8f9fa';
+        
+        // Update button states
+        const bboxBtn = document.querySelector(`button[onclick="toggleBoundingBox('${resultId}', 'bbox')"]`);
+        const originalBtn = document.querySelector(`button[onclick="toggleBoundingBox('${resultId}', 'original')"]`);
+        originalBtn.classList.remove('active');
+        bboxBtn.classList.add('active');
+        originalBtn.className = originalBtn.className.replace('btn-primary', 'btn-secondary');
+        bboxBtn.className = bboxBtn.className.replace('btn-secondary', 'btn-primary');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    // Handle review buttons
+    document.querySelectorAll('.review-btn').forEach(button => {
+        button.addEventListener('click', function() {
+            const resultId = this.dataset.resultId;
+            const action = this.dataset.action;
+
+            if (action === 'skip') {
+                // Just redirect for skip
+                return;
+            }
+
+            if (action === 'override') {
+                // Set override modal values
+                document.getElementById('overrideResultId').value = resultId;
+            } else {
+                // Set review modal values
+                document.getElementById('reviewResultId').value = resultId;
+                document.getElementById('reviewAction').value = action;
+                
+                // Clear notes field
+                document.getElementById('reviewNotes').value = '';
+            }
+        });
+    });
+});
+
+        // Refresh page function
+        function refreshPage() {
+            window.location.reload();
+        }
+</script>
+{% endblock %}

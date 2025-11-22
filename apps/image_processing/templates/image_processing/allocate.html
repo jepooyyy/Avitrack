@@ -1216,8 +1216,9 @@ function smartAllocate() {
     const allocationContent = document.getElementById('allocation-content');
     allocationContent.innerHTML = generateSmartAllocationForm();
     
-    // Don't attach submit handler - let form submit naturally
-    // The server redirect will handle clearing state after submission
+    // Attach submit handler to clear selections when form is submitted
+    // This prevents stale selections from persisting in localStorage
+    attachAllocationSubmitHandler();
     
     // Auto-scroll to allocation panel on mobile devices
     setTimeout(() => {

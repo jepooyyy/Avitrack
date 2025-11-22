@@ -134,6 +134,8 @@ class OptimizableImageMixin(models.Model):
             self.optimization_status = 'processing'
             # Use update() to bypass save() and prevent recursion
             self.__class__.objects.filter(pk=self.pk).update(optimization_status='processing')
+            # Refresh instance from database to sync in-memory attributes
+            self.refresh_from_db(fields=['optimization_status'])
 
             # Determine app name from model
             app_name = self._get_app_name()
@@ -159,12 +161,16 @@ class OptimizableImageMixin(models.Model):
                 update_fields['thumbnail_size'] = self.thumbnail_size
             
             self.__class__.objects.filter(pk=self.pk).update(**update_fields)
+            # Refresh instance from database to sync in-memory attributes
+            self.refresh_from_db(fields=list(update_fields.keys()))
 
         except Exception as e:
             logger.error(f"Image optimization failed for {self.__class__.__name__} {self.pk}: {e}")
             self.optimization_status = 'failed'
             # Update status to failed
             self.__class__.objects.filter(pk=self.pk).update(optimization_status='failed')
+            # Refresh instance from database to sync in-memory attributes
+            self.refresh_from_db(fields=['optimization_status'])
 
         finally:
             # Re-enable optimization for future saves

@@ -31,11 +31,13 @@ urlpatterns = [
 
     # Report generation
     path("reports/", views.report_generator_view, name="report_generator"),
-    path("reports/<uuid:report_id>/", views.report_detail_view, name="report_detail"),
     
-    # DOCX template mapper
+    # DOCX template mapper (more specific patterns must come before generic UUID pattern)
     path("reports/docx-template/", views.docx_template_mapper_view, name="docx_template_mapper"),
     path("reports/docx-template/generate/", views.generate_docx_report, name="generate_docx_report"),
+    
+    # Generic report detail pattern (must come after specific patterns)
+    path("reports/<uuid:report_id>/", views.report_detail_view, name="report_detail"),
 ]
 
 

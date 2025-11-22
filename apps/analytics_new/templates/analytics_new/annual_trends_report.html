@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}Annual Trends & Report Charts - AVICAST{% endblock %}
+{% block title %}Annual Trends & Report Charts - AVITRACK{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -1127,7 +1127,7 @@ function exportAsImage() {
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
             const timestamp = new Date().toISOString().split('T')[0];
-            link.download = `AVICAST_Annual_Trends_Report_${timestamp}.png`;
+            link.download = `AVITRACK_Annual_Trends_Report_${timestamp}.png`;
             link.href = url;
             link.click();
             

@@ -611,9 +611,9 @@ def review_results(request):
     # Create override form for the modal
     override_form = ProcessingResultOverrideForm()
 
-    # Convert confidence scores to percentages for display
+    # Note: confidence_score_display is a read-only property that automatically converts to percentage
+    # No need to assign - the property will compute it from confidence_score when accessed
     for result in page_obj:
-        result.confidence_score_display = float(result.confidence_score) * 100
         if result.all_detections:
             for detection in result.all_detections:
                 detection['confidence_display'] = float(detection['confidence']) * 100
@@ -677,9 +677,9 @@ def review_history(request):
             review_decision__in=['APPROVED', 'REJECTED', 'OVERRIDDEN']
         ).select_related('image_upload', 'reviewed_by').order_by("-reviewed_at")
 
-    # Convert confidence scores to percentages for display
+    # Note: confidence_score_display is a read-only property that automatically converts to percentage
+    # No need to assign - the property will compute it from confidence_score when accessed
     for result in reviewed_results:
-        result.confidence_score_display = float(result.confidence_score) * 100
         if result.all_detections:
             for detection in result.all_detections:
                 detection['confidence_display'] = float(detection['confidence']) * 100
@@ -1212,9 +1212,9 @@ def allocate_results(request):
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
 
-    # Convert confidence scores to percentages for display
+    # Note: confidence_score_display is a read-only property that automatically converts to percentage
+    # No need to assign - the property will compute it from confidence_score when accessed
     for result in page_obj:
-        result.confidence_score_display = float(result.confidence_score) * 100
         if result.all_detections:
             for detection in result.all_detections:
                 detection['confidence_display'] = float(detection['confidence']) * 100
@@ -1505,10 +1505,9 @@ class ImageListView(LoginRequiredMixin, ListView):
         context = super().get_context_data(**kwargs)
         context["current_stage"] = self.request.GET.get("stage", "all")
         
-        # Convert confidence scores to percentages for display
-        for image in context['images']:
-            if hasattr(image, 'processing_result') and image.processing_result:
-                image.processing_result.confidence_score_display = float(image.processing_result.confidence_score) * 100
+        # Note: confidence_score_display is a read-only property that automatically converts to percentage
+        # No need to assign - the property will compute it from confidence_score when accessed
+        # The property is already available on processing_result instances
         if self.request.user.role in ['SUPERADMIN', 'ADMIN']:
             context["stage_counts"] = {
                 "all": ImageUpload.objects.all().count(),

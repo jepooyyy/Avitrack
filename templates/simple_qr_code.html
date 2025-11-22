@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}QR Code Access - AVICAST SYSTEM{% endblock %}
+{% block title %}QR Code Access - AVITRACK SYSTEM{% endblock %}
 
 {% block content %}
 <div class="container-fluid">
@@ -11,7 +11,7 @@
                 <div class="card-header">
                     <div class="d-flex justify-content-between align-items-center">
                         <h3 class="mb-0">
-                            <i class="fas fa-qrcode me-2"></i> AVICAST Server Connection
+                            <i class="fas fa-qrcode me-2"></i> AVITRACK Server Connection
                         </h3>
                         <a href="{% url 'main_login' %}" class="btn btn-outline-primary">
                             <i class="fas fa-arrow-left me-2"></i> Back to Login
@@ -19,7 +19,7 @@
                     </div>
                 </div>
                 <div class="card-body text-center">
-                    <p class="lead">Connect to the AVICAST system using the QR code or URL below.</p>
+                    <p class="lead">Connect to the AVITRACK system using the QR code or URL below.</p>
 
                     <div class="qr-code-container mb-4">
                         <div class="border rounded p-3 bg-light">
@@ -46,7 +46,7 @@
                         <ul class="list-unstyled">
                             <li class="mb-2">
                                 <i class="fas fa-wifi text-primary me-2"></i>
-                                Ensure your device is connected to the <strong>same WiFi network</strong> as the AVICAST server.
+                                Ensure your device is connected to the <strong>same WiFi network</strong> as the AVITRACK server.
                             </li>
                             <li class="mb-2">
                                 <i class="fas fa-mobile-alt text-primary me-2"></i>

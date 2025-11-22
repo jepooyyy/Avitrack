@@ -1,5 +1,5 @@
 """
-Dynamic Timezone Detection for AVICAST
+Dynamic Timezone Detection for AVITRACK
 Automatically detects and configures timezone based on system settings
 """
 
@@ -161,7 +161,7 @@ def get_timezone_info():
 
 if __name__ == "__main__":
     print("=" * 60)
-    print("AVICAST TIMEZONE DETECTION")
+    print("AVITRACK TIMEZONE DETECTION")
     print("=" * 60)
     
     info = get_timezone_info()

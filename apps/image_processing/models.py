@@ -306,6 +306,13 @@ class ProcessingResult(models.Model):
         return self.detected_species
 
     @property
+    def confidence_score_display(self):
+        """Get confidence score as percentage (0-100) for display"""
+        if self.confidence_score is None:
+            return 0.0
+        return float(self.confidence_score) * 100
+
+    @property
     def final_count(self):
         """Get final count (AI or overridden)"""
         if self.is_overridden and self.overridden_count is not None:
