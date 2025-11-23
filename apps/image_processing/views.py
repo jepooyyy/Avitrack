@@ -208,29 +208,71 @@ def upload_images(request):
 def process_images(request):
     """
     CLARIFY Stage: Process uploaded images with AI
-    Enhanced with better data fetching and cache management
+    Enhanced with better data fetching, cache management, pagination, and toggle for completed images
     """
+    from django.core.paginator import Paginator
+    
+    # Get toggle state from query parameter (default: hide completed)
+    show_completed = request.GET.get('show_completed', 'false').lower() == 'true'
+    
     # Get images ready for processing (Captured status)
     if request.user.role in ['SUPERADMIN', 'ADMIN']:
         pending_images = ImageUpload.objects.filter(
             upload_status='CAPTURED'
-        ).select_related('uploaded_by').order_by("uploaded_at")
+        ).select_related('uploaded_by').order_by("-uploaded_at")
+        
+        # Optionally show recently processed images
+        if show_completed:
+            from datetime import timedelta
+            recent_cutoff = timezone.now() - timedelta(hours=1)
+            processed_images = ImageUpload.objects.filter(
+                upload_status__in=['CLARIFIED', 'ORGANIZED'],
+                processing_started_at__gte=recent_cutoff
+            ).select_related('uploaded_by').order_by("-processing_started_at")
+        else:
+            processed_images = ImageUpload.objects.none()
     else:
         pending_images = ImageUpload.objects.filter(
             uploaded_by=request.user,
             upload_status='CAPTURED'
-        ).select_related('uploaded_by').order_by("uploaded_at")
+        ).select_related('uploaded_by').order_by("-uploaded_at")
+        
+        # Optionally show recently processed images
+        if show_completed:
+            from datetime import timedelta
+            recent_cutoff = timezone.now() - timedelta(hours=1)
+            processed_images = ImageUpload.objects.filter(
+                uploaded_by=request.user,
+                upload_status__in=['CLARIFIED', 'ORGANIZED'],
+                processing_started_at__gte=recent_cutoff
+            ).select_related('uploaded_by').order_by("-processing_started_at")
+        else:
+            processed_images = ImageUpload.objects.none()
 
-    # Force fresh data by evaluating queryset
-    pending_images = list(pending_images)
-
-    if not pending_images:
-        messages.info(request, "No images waiting for processing. Upload some images first!")
-        return redirect("image_processing:dashboard")
+    # Combine images: pending first, then processed
+    all_images = list(pending_images) + list(processed_images)
+    
+    # Get items per page from request (default: 10, options: 10, 20, 30, 40, 50)
+    per_page = request.GET.get('per_page', '10')
+    try:
+        per_page = int(per_page)
+        # Validate per_page value (only allow specific values for security)
+        if per_page not in [10, 20, 30, 40, 50]:
+            per_page = 10
+    except (ValueError, TypeError):
+        per_page = 10
+    
+    # Add pagination
+    paginator = Paginator(all_images, per_page)
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
 
     context = {
         "title": "Clarify Images",
-        "pending_images": pending_images,
+        "pending_images": page_obj,
+        "page_obj": page_obj,
+        "show_completed": show_completed,
+        "per_page": per_page,
         "stage": "clarify",
     }
 
@@ -304,6 +346,98 @@ def start_processing(request, image_id):
             messages.error(request, f"❌ Processing failed for '{image.title}'. Please try again.")
             # On error, stay on process page
             return redirect("image_processing:process")
+
+
+@login_required
+@require_http_methods(["POST"])
+def batch_process_images(request):
+    """
+    CLARIFY Stage: Process multiple images in batch
+    Returns JSON with progress information
+    """
+    try:
+        # Get selected image IDs from POST data
+        image_ids = request.POST.getlist('image_ids[]')
+        
+        if not image_ids:
+            return JsonResponse({
+                "success": False,
+                "error": "No images selected for processing"
+            }, status=400)
+
+        # Validate that user owns these images
+        if request.user.role not in ['SUPERADMIN', 'ADMIN']:
+            images = ImageUpload.objects.filter(
+                id__in=image_ids,
+                uploaded_by=request.user,
+                upload_status='CAPTURED'
+            )
+        else:
+            images = ImageUpload.objects.filter(
+                id__in=image_ids,
+                upload_status='CAPTURED'
+            )
+
+        images_list = list(images)
+        
+        if len(images_list) != len(image_ids):
+            return JsonResponse({
+                "success": False,
+                "error": "Some selected images are not available for processing"
+            }, status=400)
+
+        # Process images sequentially
+        results = []
+        errors = []
+        
+        for idx, image in enumerate(images_list):
+            try:
+                # Start processing
+                image.start_processing()
+                
+                # Process with AI
+                result = process_image_with_ai(image)
+                
+                if result:
+                    results.append({
+                        "image_id": str(image.id),
+                        "image_title": image.title,
+                        "result_id": str(result.id),
+                        "species": result.detected_species,
+                        "detections": result.total_detections,
+                        "success": True
+                    })
+                else:
+                    errors.append({
+                        "image_id": str(image.id),
+                        "image_title": image.title,
+                        "error": "Processing completed but no result was created"
+                    })
+                    
+            except Exception as e:
+                logger.error(f"Batch processing failed for image {image.id}: {e}")
+                errors.append({
+                    "image_id": str(image.id),
+                    "image_title": image.title,
+                    "error": str(e)
+                })
+
+        return JsonResponse({
+            "success": True,
+            "total": len(images_list),
+            "processed": len(results),
+            "failed": len(errors),
+            "results": results,
+            "errors": errors,
+            "message": f"Batch processing complete: {len(results)} succeeded, {len(errors)} failed"
+        })
+
+    except Exception as e:
+        logger.error(f"Batch processing failed: {e}")
+        return JsonResponse({
+            "success": False,
+            "error": f"Batch processing failed: {str(e)}"
+        }, status=500)
 
 
 def process_image_with_ai(image_upload):
@@ -563,8 +697,18 @@ def review_results(request):
             review_decision=ReviewDecision.PENDING
         ).select_related('image_upload', 'reviewed_by').order_by("-created_at")  # Most recent first
 
-    # Add pagination - 6 results per page (2 rows of 3 cards each)
-    paginator = Paginator(pending_results, 6)
+    # Get items per page from request (default: 10, options: 10, 20, 30, 40, 50)
+    per_page = request.GET.get('per_page', '10')
+    try:
+        per_page = int(per_page)
+        # Validate per_page value (only allow specific values for security)
+        if per_page not in [10, 20, 30, 40, 50]:
+            per_page = 10
+    except (ValueError, TypeError):
+        per_page = 10
+    
+    # Add pagination
+    paginator = Paginator(pending_results, per_page)
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
 
@@ -622,6 +766,7 @@ def review_results(request):
         "title": "Reflect on Results",
         "pending_results": page_obj,
         "page_obj": page_obj,
+        "per_page": per_page,
         "stage": "reflect",
         "override_form": override_form,
     }

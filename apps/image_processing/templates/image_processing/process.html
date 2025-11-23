@@ -17,6 +17,25 @@
         }
     });
 </script>
+<style>
+    .view-container {
+        transition: opacity 0.2s ease;
+    }
+    .list-group-item {
+        position: relative;
+        border: 1px solid #dee2e6;
+        margin-bottom: 0.5rem;
+        border-radius: 0.375rem;
+    }
+    .list-group-item:hover {
+        background-color: #f8f9fa;
+    }
+    .btn-group .btn.active {
+        background-color: #0d6efd;
+        color: white;
+        border-color: #0d6efd;
+    }
+</style>
 {% endblock %}
 
 {% block content %}
@@ -60,20 +79,86 @@
     
 
     {% if pending_images %}
+    <!-- Batch Processing Controls -->
+    <div class="row mb-3">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm" id="batchControls" style="display: none;">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <strong><span id="selectedCount">0</span> image<span id="selectedCountPlural">s</span> selected</strong>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-sm btn-outline-secondary" onclick="selectAllImages()">
+                                <i class="fas fa-check-square me-1"></i>Select All
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="deselectAllImages()">
+                                <i class="fas fa-square me-1"></i>Deselect All
+                            </button>
+                            <button class="btn btn-sm btn-primary" onclick="processSelectedImages()" id="batchProcessBtn">
+                                <i class="fas fa-play me-1"></i>Process Selected
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Images Ready for Processing -->
     <div class="row mb-4">
         <div class="col-12">
             <div class="card border-0 shadow-sm">
-                <div class="card-header bg-white border-bottom">
+                <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <h5 class="mb-0">
                         <i class="fas fa-images me-2"></i>Images Ready for Processing
+                        {% if page_obj.paginator.count > 0 %}
+                            <span class="badge bg-primary ms-2">{{ page_obj.paginator.count }}</span>
+                        {% endif %}
                     </h5>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <div class="btn-group btn-group-sm" role="group">
+                            <button type="button" class="btn btn-outline-secondary" onclick="setViewMode('grid')" id="gridViewBtn" title="Grid View">
+                                <i class="fas fa-th"></i>
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="setViewMode('list')" id="listViewBtn" title="List View">
+                                <i class="fas fa-list"></i>
+                            </button>
+                        </div>
+                        <select class="form-select form-select-sm" style="width: auto;" onchange="changePerPage(this.value)" id="perPageSelect">
+                            <option value="10" {% if per_page == 10 %}selected{% endif %}>10 per page</option>
+                            <option value="20" {% if per_page == 20 %}selected{% endif %}>20 per page</option>
+                            <option value="30" {% if per_page == 30 %}selected{% endif %}>30 per page</option>
+                            <option value="40" {% if per_page == 40 %}selected{% endif %}>40 per page</option>
+                            <option value="50" {% if per_page == 50 %}selected{% endif %}>50 per page</option>
+                        </select>
+                        <a href="?show_completed={% if show_completed %}false{% else %}true{% endif %}{% if request.GET.page %}&page={{ request.GET.page }}{% endif %}{% if per_page != 12 %}&per_page={{ per_page }}{% endif %}" 
+                           class="btn btn-sm {% if show_completed %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+                            <i class="fas fa-{% if show_completed %}eye-slash{% else %}eye{% endif %} me-1"></i>
+                            {% if show_completed %}Hide Completed{% else %}Show Completed{% endif %}
+                        </a>
+                        <button class="btn btn-sm btn-outline-primary" onclick="toggleBatchMode()" id="batchModeToggle">
+                            <i class="fas fa-check-square me-1"></i>Batch Mode
+                        </button>
+                    </div>
                 </div>
                 <div class="card-body">
+                    <!-- Grid View -->
+                    <div id="gridView" class="view-container">
                     <div class="row g-3">
                         {% for image in pending_images %}
                         <div class="col-lg-3 col-md-4 col-sm-6">
                             <div class="card h-100 border" id="image-card-{{ image.id }}">
+                                <!-- Batch selection checkbox (only for CAPTURED images) -->
+                                {% if image.upload_status == 'CAPTURED' %}
+                                <div class="position-absolute top-0 start-0 m-2" style="z-index: 15; display: none;" id="checkbox-container-{{ image.id }}">
+                                    <input type="checkbox" class="form-check-input image-checkbox" 
+                                           id="checkbox-{{ image.id }}" 
+                                           data-image-id="{{ image.id }}"
+                                           onchange="updateBatchControls()"
+                                           style="width: 1.5rem; height: 1.5rem; cursor: pointer;">
+                                </div>
+                                {% endif %}
                                 <div class="position-relative">
                                     {% if image.image_file %}
                                         <img src="{{ image.image_file.url }}" class="card-img-top" alt="{{ image.title }}" style="height: 200px; object-fit: cover;">
@@ -107,11 +192,17 @@
                                         {{ image.file_size|filesizeformat }} • {{ image.uploaded_at|timesince }} ago
                                     </p>
                                     <div class="d-grid gap-2">
+                                        {% if image.upload_status == 'CAPTURED' %}
                                         <button class="btn btn-warning btn-sm process-btn"
                                                 data-image-id="{{ image.id }}"
                                                 data-image-title="{{ image.title }}">
                                             <i class="fas fa-search me-1"></i>Identify
                                         </button>
+                                        {% else %}
+                                        <button class="btn btn-success btn-sm" disabled>
+                                            <i class="fas fa-check me-1"></i>Completed
+                                        </button>
+                                        {% endif %}
                                         <button class="btn btn-outline-danger btn-sm delete-btn"
                                                 data-image-id="{{ image.id }}"
                                                 data-image-title="{{ image.title }}"
@@ -125,9 +216,147 @@
                         {% endfor %}
                     </div>
                 </div>
+                    
+                    <!-- List View -->
+                    <div id="listView" class="view-container" style="display: none;">
+                        <div class="list-group">
+                            {% for image in pending_images %}
+                            <div class="list-group-item" id="image-list-item-{{ image.id }}">
+                                <div class="d-flex align-items-center gap-3">
+                                    <!-- Batch checkbox -->
+                                    {% if image.upload_status == 'CAPTURED' %}
+                                    <div style="display: none;" id="list-checkbox-container-{{ image.id }}">
+                                        <input type="checkbox" class="form-check-input image-checkbox" 
+                                               id="list-checkbox-{{ image.id }}" 
+                                               data-image-id="{{ image.id }}"
+                                               onchange="updateBatchControls()"
+                                               style="width: 1.2rem; height: 1.2rem; cursor: pointer;">
+            </div>
+                                    {% endif %}
+                                    
+                                    <!-- Thumbnail -->
+                                    <div class="flex-shrink-0" style="width: 120px; height: 80px; overflow: hidden; border-radius: 0.25rem;">
+                                        {% if image.image_file %}
+                                            <img src="{{ image.image_file.url }}" alt="{{ image.title }}" 
+                                                 style="width: 100%; height: 100%; object-fit: cover;">
+                                        {% else %}
+                                            <div class="d-flex align-items-center justify-content-center bg-light h-100">
+                                                <i class="fas fa-image text-muted"></i>
+        </div>
+                                        {% endif %}
+    </div>
+                                    
+                                    <!-- Content -->
+                                    <div class="flex-grow-1">
+                                        <div class="d-flex justify-content-between align-items-start">
+                                            <div>
+                                                <h6 class="mb-1">{{ image.title }}</h6>
+                                                {% if image.site_hint %}
+                                                    <small class="text-muted d-block">
+                                                        <i class="fas fa-map-marker-alt me-1"></i>{{ image.site_hint }}
+                                                    </small>
+                                                {% endif %}
+                                                <small class="text-muted">
+                                                    {{ image.file_size|filesizeformat }} • {{ image.uploaded_at|timesince }} ago
+                                                </small>
+                                            </div>
+                                            <div>
+                                                <span class="badge bg-primary" id="list-status-badge-{{ image.id }}">{{ image.get_status_display }}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <!-- Actions -->
+                                    <div class="flex-shrink-0 d-flex gap-2">
+                                        {% if image.upload_status == 'CAPTURED' %}
+                                        <button class="btn btn-warning btn-sm process-btn"
+                                                data-image-id="{{ image.id }}"
+                                                data-image-title="{{ image.title }}">
+                                            <i class="fas fa-search me-1"></i>Identify
+                                        </button>
+                                        {% else %}
+                                        <button class="btn btn-success btn-sm" disabled>
+                                            <i class="fas fa-check me-1"></i>Completed
+                                        </button>
+                                        {% endif %}
+                                        <button class="btn btn-outline-danger btn-sm delete-btn"
+                                                data-image-id="{{ image.id }}"
+                                                data-image-title="{{ image.title }}"
+                                                onclick="confirmDeleteImage('{{ image.id }}', '{{ image.title }}')">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
+
+    <!-- Pagination -->
+    {% if page_obj.has_other_pages %}
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <nav aria-label="Image processing pagination">
+                        <ul class="pagination justify-content-center mb-0">
+                            {% if page_obj.has_previous %}
+                                <li class="page-item">
+                                    <a class="page-link" href="?page=1{% if show_completed %}&show_completed=true{% endif %}{% if per_page != 10 %}&per_page={{ per_page }}{% endif %}" aria-label="First">
+                                        <span aria-hidden="true">&laquo;&laquo;</span>
+                                    </a>
+                                </li>
+                                <li class="page-item">
+                                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if show_completed %}&show_completed=true{% endif %}{% if per_page != 10 %}&per_page={{ per_page }}{% endif %}" aria-label="Previous">
+                                        <span aria-hidden="true">&laquo;</span>
+                                    </a>
+                                </li>
+                            {% endif %}
+                            
+                            {% for num in page_obj.paginator.page_range %}
+                                {% if page_obj.number == num %}
+                                    <li class="page-item active">
+                                        <span class="page-link">{{ num }}</span>
+                                    </li>
+                                {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+                                    <li class="page-item">
+                                        <a class="page-link" href="?page={{ num }}{% if show_completed %}&show_completed=true{% endif %}{% if per_page != 10 %}&per_page={{ per_page }}{% endif %}">{{ num }}</a>
+                                    </li>
+                                {% endif %}
+                            {% endfor %}
+                            
+                            {% if page_obj.has_next %}
+                                <li class="page-item">
+                                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if show_completed %}&show_completed=true{% endif %}{% if per_page != 10 %}&per_page={{ per_page }}{% endif %}" aria-label="Next">
+                                        <span aria-hidden="true">&raquo;</span>
+                                    </a>
+                                </li>
+                                <li class="page-item">
+                                    <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if show_completed %}&show_completed=true{% endif %}{% if per_page != 10 %}&per_page={{ per_page }}{% endif %}" aria-label="Last">
+                                        <span aria-hidden="true">&raquo;&raquo;</span>
+                                    </a>
+                                </li>
+                            {% endif %}
+                        </ul>
+                    </nav>
+                    <!-- Pagination Info -->
+                    <div class="text-center mt-3">
+                        <small class="text-muted">
+                            Showing {{ page_obj.start_index }} to {{ page_obj.end_index }} of {{ page_obj.paginator.count }} image{{ page_obj.paginator.count|pluralize }}
+                            {% if page_obj.paginator.count > 1 %}
+                                (Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }})
+                            {% endif %}
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
 
     <!-- Processing Status -->
     <div class="row mb-4">
@@ -221,12 +450,11 @@
                 <h6 class="alert-heading">
                     <i class="fas fa-info-circle me-2"></i>Batch Processing Workflow
                 </h6>
-                <p class="mb-2">Process multiple images one by one:</p>
+                <p class="mb-2">Two ways to process images:</p>
                 <ul class="mb-0">
-                    <li><strong>Click "Identify"</strong> to process each image individually</li>
-                    <li><strong>Stay on this page</strong> to continue processing other images</li>
-                    <li><strong>Use "Review Results"</strong> button to review processed images</li>
-                    <li><strong>Processed images</strong> will disappear from this list automatically</li>
+                    <li><strong>Single:</strong> Click "Identify" on individual images</li>
+                    <li><strong>Batch:</strong> Enable "Batch Mode", select multiple images, then click "Process Selected"</li>
+                    <li><strong>Processed images</strong> will stay visible with a "Completed" status</li>
                 </ul>
             </div>
         </div>
@@ -271,25 +499,56 @@
 </div>
 
 <script>
-// Confirm delete image
-function confirmDeleteImage(imageId, imageTitle) {
-    // Set the image title in the modal
-    document.getElementById('deleteImageTitle').textContent = imageTitle;
-    
-    // Set the form action
-    const form = document.getElementById('deleteImageForm');
-    form.action = `/image-processing/process/delete/${imageId}/`;
-    
-    // Show the modal
-    const modal = new bootstrap.Modal(document.getElementById('deleteImageModal'));
-    modal.show();
-}
+// View mode state
+let currentViewMode = localStorage.getItem('processViewMode') || 'grid';
 
+// Initialize view mode and batch mode on page load
 document.addEventListener('DOMContentLoaded', function() {
+    setViewMode(currentViewMode, false); // false = don't save to localStorage (already set)
+    
+    // Load selected images from localStorage
+    loadSelectedImages();
+    
+    // Restore batch mode state
+    if (batchModeEnabled) {
+        const toggle = document.getElementById('batchModeToggle');
+        if (toggle) {
+            toggle.innerHTML = '<i class="fas fa-times me-1"></i>Exit Batch Mode';
+            toggle.classList.remove('btn-outline-primary');
+            toggle.classList.add('btn-primary');
+        }
+        updateBatchCheckboxesVisibility();
+        
+        // Restore checkbox states (only for images that exist on current page)
+        selectedImages.forEach(imageId => {
+            const checkbox = document.getElementById(`checkbox-${imageId}`);
+            const listCheckbox = document.getElementById(`list-checkbox-${imageId}`);
+            if (checkbox) {
+                checkbox.checked = true;
+                // Make sure checkbox container is visible
+                const container = document.getElementById(`checkbox-container-${imageId}`);
+                if (container && batchModeEnabled) container.style.display = 'block';
+            }
+            if (listCheckbox) {
+                listCheckbox.checked = true;
+                // Make sure checkbox container is visible
+                const container = document.getElementById(`list-checkbox-container-${imageId}`);
+                if (container && batchModeEnabled) container.style.display = 'block';
+            }
+        });
+        
+        updateBatchControls();
+    }
+    
+    // Set up process button handlers
     const processButtons = document.querySelectorAll('.process-btn');
-
     processButtons.forEach(button => {
         button.addEventListener('click', function() {
+            // Don't process if batch mode is enabled
+            if (batchModeEnabled) {
+                return;
+            }
+            
             const imageId = this.dataset.imageId;
             const imageTitle = this.dataset.imageTitle;
 
@@ -307,7 +566,422 @@ document.addEventListener('DOMContentLoaded', function() {
             startProcessing(imageId, button);
         });
     });
+    
+    // Handle checkbox changes (both grid and list views)
+    document.querySelectorAll('.image-checkbox').forEach(checkbox => {
+        checkbox.addEventListener('change', function() {
+            const imageId = this.dataset.imageId;
+            if (this.checked) {
+                selectedImages.add(imageId);
+                // Sync with other view's checkbox
+                const otherCheckbox = this.id.startsWith('list-') 
+                    ? document.getElementById(`checkbox-${imageId}`)
+                    : document.getElementById(`list-checkbox-${imageId}`);
+                if (otherCheckbox) otherCheckbox.checked = true;
+            } else {
+                selectedImages.delete(imageId);
+                // Sync with other view's checkbox
+                const otherCheckbox = this.id.startsWith('list-') 
+                    ? document.getElementById(`checkbox-${imageId}`)
+                    : document.getElementById(`list-checkbox-${imageId}`);
+                if (otherCheckbox) otherCheckbox.checked = false;
+            }
+            saveSelectedImages();
+            updateBatchControls();
+        });
+    });
 });
+
+// Navigate to page while preserving all state
+function navigateToPage(pageNumber) {
+    const urlParams = new URLSearchParams(window.location.search);
+    urlParams.set('page', pageNumber);
+    
+    // Preserve other parameters
+    const showCompleted = urlParams.get('show_completed');
+    const perPage = urlParams.get('per_page');
+    
+    let url = window.location.pathname;
+    const params = [];
+    if (pageNumber > 1) params.push(`page=${pageNumber}`);
+    if (showCompleted === 'true') params.push('show_completed=true');
+    if (perPage && perPage !== '10') params.push(`per_page=${perPage}`);
+    
+    if (params.length > 0) {
+        url += '?' + params.join('&');
+    }
+    
+    window.location.href = url;
+}
+
+// Change items per page
+function changePerPage(value) {
+    const urlParams = new URLSearchParams(window.location.search);
+    urlParams.set('per_page', value);
+    urlParams.delete('page'); // Reset to page 1 when changing per_page
+    window.location.href = window.location.pathname + '?' + urlParams.toString();
+}
+
+// Set view mode (grid or list)
+function setViewMode(mode, saveToStorage = true) {
+    currentViewMode = mode;
+    
+    const gridView = document.getElementById('gridView');
+    const listView = document.getElementById('listView');
+    const gridBtn = document.getElementById('gridViewBtn');
+    const listBtn = document.getElementById('listViewBtn');
+    
+    if (mode === 'grid') {
+        if (gridView) gridView.style.display = 'block';
+        if (listView) listView.style.display = 'none';
+        if (gridBtn) {
+            gridBtn.classList.add('active');
+            gridBtn.classList.remove('btn-outline-secondary');
+        }
+        if (listBtn) {
+            listBtn.classList.remove('active');
+            listBtn.classList.add('btn-outline-secondary');
+        }
+    } else {
+        if (gridView) gridView.style.display = 'none';
+        if (listView) listView.style.display = 'block';
+        if (listBtn) {
+            listBtn.classList.add('active');
+            listBtn.classList.remove('btn-outline-secondary');
+        }
+        if (gridBtn) {
+            gridBtn.classList.remove('active');
+            gridBtn.classList.add('btn-outline-secondary');
+        }
+    }
+    
+    // Update batch mode checkboxes visibility
+    if (batchModeEnabled) {
+        updateBatchCheckboxesVisibility();
+    }
+    
+    if (saveToStorage) {
+        localStorage.setItem('processViewMode', mode);
+    }
+}
+
+// Update batch checkboxes visibility based on view mode
+function updateBatchCheckboxesVisibility() {
+    const checkboxes = document.querySelectorAll('[id^="checkbox-container-"], [id^="list-checkbox-container-"]');
+    checkboxes.forEach(container => {
+        if (batchModeEnabled) {
+            container.style.display = 'block';
+        } else {
+            container.style.display = 'none';
+        }
+    });
+}
+
+// Batch processing state - load from localStorage
+let batchModeEnabled = localStorage.getItem('processBatchMode') === 'true' || false;
+let selectedImages = new Set();
+
+// Load selected images from localStorage on page load
+function loadSelectedImages() {
+    try {
+        const saved = localStorage.getItem('processSelectedImages');
+        if (saved) {
+            const imageIds = JSON.parse(saved);
+            imageIds.forEach(id => selectedImages.add(id));
+        }
+    } catch (e) {
+        console.error('Error loading selected images:', e);
+    }
+}
+
+// Save selected images to localStorage
+function saveSelectedImages() {
+    try {
+        localStorage.setItem('processSelectedImages', JSON.stringify(Array.from(selectedImages)));
+    } catch (e) {
+        console.error('Error saving selected images:', e);
+    }
+}
+
+// Toggle batch mode
+function toggleBatchMode() {
+    batchModeEnabled = !batchModeEnabled;
+    const toggle = document.getElementById('batchModeToggle');
+    
+    // Save batch mode state to localStorage
+    localStorage.setItem('processBatchMode', batchModeEnabled.toString());
+    
+    // Show/hide checkboxes (both grid and list views)
+    updateBatchCheckboxesVisibility();
+    
+    // Show/hide batch controls
+    updateBatchControls();
+    
+    // Update toggle button
+    if (batchModeEnabled) {
+        toggle.innerHTML = '<i class="fas fa-times me-1"></i>Exit Batch Mode';
+        toggle.classList.remove('btn-outline-primary');
+        toggle.classList.add('btn-primary');
+    } else {
+        toggle.innerHTML = '<i class="fas fa-check-square me-1"></i>Batch Mode';
+        toggle.classList.remove('btn-primary');
+        toggle.classList.add('btn-outline-primary');
+        selectedImages.clear();
+        saveSelectedImages();
+        updateBatchControls();
+    }
+}
+
+// Update batch controls visibility
+function updateBatchControls() {
+    const batchControls = document.getElementById('batchControls');
+    const selectedCount = document.getElementById('selectedCount');
+    const selectedCountPlural = document.getElementById('selectedCountPlural');
+    const count = selectedImages.size;
+    
+    if (selectedCount) selectedCount.textContent = count;
+    if (selectedCountPlural) selectedCountPlural.textContent = count === 1 ? '' : 's';
+    
+    if (batchModeEnabled && count > 0) {
+        if (batchControls) batchControls.style.display = 'block';
+    } else {
+        if (batchControls) batchControls.style.display = 'none';
+    }
+    
+    // Save selected images whenever they change
+    saveSelectedImages();
+}
+
+// Select all images
+function selectAllImages() {
+    document.querySelectorAll('.image-checkbox').forEach(checkbox => {
+        if (!checkbox.disabled) {
+            checkbox.checked = true;
+            selectedImages.add(checkbox.dataset.imageId);
+        }
+    });
+    saveSelectedImages();
+    updateBatchControls();
+}
+
+// Deselect all images
+function deselectAllImages() {
+    document.querySelectorAll('.image-checkbox').forEach(checkbox => {
+        checkbox.checked = false;
+    });
+    selectedImages.clear();
+    saveSelectedImages();
+    updateBatchControls();
+}
+
+// Process selected images in batch
+async function processSelectedImages() {
+    const imageIds = Array.from(selectedImages);
+    
+    if (imageIds.length === 0) {
+        alert('Please select at least one image to process');
+        return;
+    }
+    
+    // Disable batch process button
+    const batchBtn = document.getElementById('batchProcessBtn');
+    batchBtn.disabled = true;
+    batchBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Processing...';
+    
+    // Show processing status
+    document.getElementById('processing-status').classList.add('d-none');
+    document.getElementById('processing-progress').classList.remove('d-none');
+    
+    try {
+            // Show processing state for selected images (both grid and list views)
+            imageIds.forEach(imageId => {
+                const overlay = document.getElementById(`processing-overlay-${imageId}`);
+                const statusBadge = document.getElementById(`status-badge-${imageId}`);
+                const listStatusBadge = document.getElementById(`list-status-badge-${imageId}`);
+                const checkbox = document.getElementById(`checkbox-${imageId}`);
+                const listCheckbox = document.getElementById(`list-checkbox-${imageId}`);
+                const listItem = document.getElementById(`image-list-item-${imageId}`);
+                const processBtn = document.querySelector(`.process-btn[data-image-id="${imageId}"]`);
+                
+                // Grid view overlay
+                if (overlay) overlay.classList.remove('d-none');
+                
+                // Status badges
+                if (statusBadge) {
+                    statusBadge.textContent = 'Processing';
+                    statusBadge.classList.remove('bg-primary');
+                    statusBadge.classList.add('bg-warning');
+                }
+                if (listStatusBadge) {
+                    listStatusBadge.textContent = 'Processing';
+                    listStatusBadge.classList.remove('bg-primary');
+                    listStatusBadge.classList.add('bg-warning');
+                }
+                
+                // Disable checkboxes
+                if (checkbox) checkbox.disabled = true;
+                if (listCheckbox) listCheckbox.disabled = true;
+                
+                // Update button state in list view
+                if (processBtn) {
+                    processBtn.disabled = true;
+                    processBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Processing...';
+                    processBtn.classList.remove('btn-warning');
+                    processBtn.classList.add('btn-secondary');
+                }
+                
+                // Add subtle processing indicator to list item
+                if (listItem) {
+                    listItem.style.opacity = '0.7';
+                    listItem.style.pointerEvents = 'none';
+                }
+            });
+        
+        updateProgress(10, `Starting batch processing for ${imageIds.length} image(s)...`);
+        
+        // Make batch processing request
+        const formData = new URLSearchParams();
+        imageIds.forEach(id => {
+            formData.append('image_ids[]', id);
+        });
+        formData.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]')?.value || '');
+        
+        const response = await fetch('{% url "image_processing:batch_process" %}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]')?.value || '',
+            },
+            body: formData,
+            credentials: 'same-origin'
+        });
+        
+        if (!response.ok) {
+            throw new Error(`Server error (${response.status})`);
+        }
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            updateProgress(100, `Batch processing complete: ${data.processed} succeeded, ${data.failed} failed`);
+            
+            // Update UI for processed images (both grid and list views)
+            data.results.forEach(result => {
+                const overlay = document.getElementById(`processing-overlay-${result.image_id}`);
+                const statusBadge = document.getElementById(`status-badge-${result.image_id}`);
+                const listStatusBadge = document.getElementById(`list-status-badge-${result.image_id}`);
+                const checkbox = document.getElementById(`checkbox-${result.image_id}`);
+                const listCheckbox = document.getElementById(`list-checkbox-${result.image_id}`);
+                const listItem = document.getElementById(`image-list-item-${result.image_id}`);
+                const processBtn = document.querySelector(`.process-btn[data-image-id="${result.image_id}"]`);
+                
+                // Grid view overlay
+                if (overlay) overlay.classList.add('d-none');
+                
+                // Status badges
+                if (statusBadge) {
+                    statusBadge.textContent = 'Completed';
+                    statusBadge.classList.remove('bg-warning', 'bg-primary');
+                    statusBadge.classList.add('bg-success');
+                }
+                if (listStatusBadge) {
+                    listStatusBadge.textContent = 'Completed';
+                    listStatusBadge.classList.remove('bg-warning', 'bg-primary');
+                    listStatusBadge.classList.add('bg-success');
+                }
+                
+                // Re-enable checkboxes
+                if (checkbox) {
+                    checkbox.disabled = false;
+                    checkbox.checked = false;
+                    selectedImages.delete(result.image_id);
+                }
+                if (listCheckbox) {
+                    listCheckbox.disabled = false;
+                    listCheckbox.checked = false;
+                    selectedImages.delete(result.image_id);
+                }
+                
+                // Restore list item state
+                if (listItem) {
+                    listItem.style.opacity = '1';
+                    listItem.style.pointerEvents = 'auto';
+                }
+                
+                // Update button in list view (will be replaced by Completed button on refresh)
+                if (processBtn) {
+                    processBtn.disabled = false;
+                    processBtn.innerHTML = '<i class="fas fa-check me-1"></i>Completed';
+                    processBtn.classList.remove('btn-secondary', 'btn-warning');
+                    processBtn.classList.add('btn-success');
+                }
+            });
+            
+            // Show errors if any
+            if (data.errors && data.errors.length > 0) {
+                data.errors.forEach(error => {
+                    const statusBadge = document.getElementById(`status-badge-${error.image_id}`);
+                    const listStatusBadge = document.getElementById(`list-status-badge-${error.image_id}`);
+                    if (statusBadge) {
+                        statusBadge.textContent = 'Error';
+                        statusBadge.classList.remove('bg-warning', 'bg-primary', 'bg-success');
+                        statusBadge.classList.add('bg-danger');
+                    }
+                    if (listStatusBadge) {
+                        listStatusBadge.textContent = 'Error';
+                        listStatusBadge.classList.remove('bg-warning', 'bg-primary', 'bg-success');
+                        listStatusBadge.classList.add('bg-danger');
+                    }
+                });
+            }
+            
+            // Clear selection and refresh after delay, preserving parameters
+            setTimeout(() => {
+                selectedImages.clear();
+                saveSelectedImages();
+                updateBatchControls();
+                const urlParams = new URLSearchParams(window.location.search);
+                const showCompleted = urlParams.get('show_completed');
+                const page = urlParams.get('page');
+                const perPage = urlParams.get('per_page');
+                let refreshUrl = window.location.pathname;
+                const params = [];
+                if (showCompleted === 'true') params.push('show_completed=true');
+                if (page) params.push(`page=${page}`);
+                if (perPage && perPage !== '10') params.push(`per_page=${perPage}`);
+                if (params.length > 0) refreshUrl += '?' + params.join('&');
+                window.location.href = refreshUrl;
+            }, 2000);
+            
+        } else {
+            throw new Error(data.error || 'Batch processing failed');
+        }
+        
+    } catch (error) {
+        console.error('Batch processing failed:', error);
+        updateProgress(0, `Batch processing failed: ${error.message}`);
+        alert(`Batch processing failed: ${error.message}`);
+    } finally {
+        batchBtn.disabled = false;
+        batchBtn.innerHTML = '<i class="fas fa-play me-1"></i>Process Selected';
+    }
+}
+
+// Confirm delete image
+function confirmDeleteImage(imageId, imageTitle) {
+    // Set the image title in the modal
+    document.getElementById('deleteImageTitle').textContent = imageTitle;
+    
+    // Set the form action
+    const form = document.getElementById('deleteImageForm');
+    form.action = `/image-processing/process/delete/${imageId}/`;
+    
+    // Show the modal
+    const modal = new bootstrap.Modal(document.getElementById('deleteImageModal'));
+    modal.show();
+}
+
 
 function updateButtonState(button, state) {
     const originalContent = button.innerHTML;
@@ -339,12 +1013,25 @@ function updateButtonState(button, state) {
             button.classList.remove('btn-secondary');
             button.classList.add('btn-success');
             
-            // Hide processing overlay
+            // Hide processing overlay (grid view only)
             if (overlay) overlay.classList.add('d-none');
+            
+            // Update status badges (both views)
             if (statusBadge) {
                 statusBadge.textContent = 'Completed';
                 statusBadge.classList.remove('bg-warning', 'bg-primary');
                 statusBadge.classList.add('bg-success');
+            }
+            if (listStatusBadge) {
+                listStatusBadge.textContent = 'Completed';
+                listStatusBadge.classList.remove('bg-warning', 'bg-primary');
+                listStatusBadge.classList.add('bg-success');
+            }
+            
+            // Restore list item state
+            if (listItem) {
+                listItem.style.opacity = '1';
+                listItem.style.pointerEvents = 'auto';
             }
             break;
         case 'error':
@@ -353,12 +1040,25 @@ function updateButtonState(button, state) {
             button.classList.remove('btn-secondary');
             button.classList.add('btn-danger');
             
-            // Hide processing overlay
+            // Hide processing overlay (grid view only)
             if (overlay) overlay.classList.add('d-none');
+            
+            // Update status badges (both views)
             if (statusBadge) {
                 statusBadge.textContent = 'Error';
                 statusBadge.classList.remove('bg-warning', 'bg-primary', 'bg-success');
                 statusBadge.classList.add('bg-danger');
+            }
+            if (listStatusBadge) {
+                listStatusBadge.textContent = 'Error';
+                listStatusBadge.classList.remove('bg-warning', 'bg-primary', 'bg-success');
+                listStatusBadge.classList.add('bg-danger');
+            }
+            
+            // Restore list item state
+            if (listItem) {
+                listItem.style.opacity = '1';
+                listItem.style.pointerEvents = 'auto';
             }
             break;
         default:
@@ -367,12 +1067,23 @@ function updateButtonState(button, state) {
             button.classList.remove('btn-secondary', 'btn-success', 'btn-danger');
             button.classList.add('btn-warning');
             
-            // Hide processing overlay and reset status
+            // Hide processing overlay and reset status (both views)
             if (overlay) overlay.classList.add('d-none');
             if (statusBadge) {
                 statusBadge.textContent = 'Captured';
                 statusBadge.classList.remove('bg-warning', 'bg-success', 'bg-danger');
                 statusBadge.classList.add('bg-primary');
+            }
+            if (listStatusBadge) {
+                listStatusBadge.textContent = 'Captured';
+                listStatusBadge.classList.remove('bg-warning', 'bg-success', 'bg-danger');
+                listStatusBadge.classList.add('bg-primary');
+            }
+            
+            // Restore list item state
+            if (listItem) {
+                listItem.style.opacity = '1';
+                listItem.style.pointerEvents = 'auto';
             }
     }
 }
@@ -486,9 +1197,19 @@ async function startProcessing(imageId, button = null) {
                     <p class="text-muted">Refreshing page to show updated status...</p>
                 `;
                 
-                // Refresh the page after a short delay
+                // Refresh the page after a short delay, preserving parameters
                 setTimeout(() => {
-                    window.location.reload();
+                    const urlParams = new URLSearchParams(window.location.search);
+                    const showCompleted = urlParams.get('show_completed');
+                    const page = urlParams.get('page');
+                    const perPage = urlParams.get('per_page');
+                    let refreshUrl = window.location.pathname;
+                    const params = [];
+                    if (showCompleted === 'true') params.push('show_completed=true');
+                    if (page) params.push(`page=${page}`);
+                    if (perPage && perPage !== '10') params.push(`per_page=${perPage}`);
+                    if (params.length > 0) refreshUrl += '?' + params.join('&');
+                    window.location.href = refreshUrl;
                 }, 1000);
             }, 500);
         } else {

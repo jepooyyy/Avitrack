@@ -31,7 +31,7 @@ class BirdDetectionService:
 
         Args:
             model_path: Path to the YOLO model file (.pt format)
-            confidence_threshold: Minimum confidence score for detections
+            confidence_threshold: Minimum confidence score for detections (default threshold)
         """
         self.confidence_threshold = confidence_threshold
         self.device = self._get_optimal_device()
@@ -47,6 +47,17 @@ class BirdDetectionService:
             "Little_Egret": "Little Egret",
             "Pacific_Reef_Heron": "Pacific Reef Heron",
             "Western_Cattle_Egret": "Western Cattle Egret"
+        }
+
+        # Per-species confidence thresholds to reduce false positives
+        # Higher thresholds for species prone to false positives
+        self.species_confidence_thresholds = {
+            "Chinese Egret": 0.25,  # Default threshold
+            "Great Egret": 0.25,    # Default threshold
+            "Intermediate Egret": 0.25,  # Default threshold
+            "Little Egret": 0.50,   # Increased to 50% to reduce false positives
+            "Pacific Reef Heron": 0.50,  # Increased to 50% to reduce false positives
+            "Western Cattle Egret": 0.25,  # Default threshold
         }
 
         # Performance optimization settings
@@ -101,8 +112,8 @@ class BirdDetectionService:
         if model_path and Path(model_path).exists():
             return model_path
 
-        # Default to attention_4gb_v121_batch16 (better classification accuracy)
-        default_model = Path(settings.BASE_DIR) / "attention_4gb_v121_batch16" / "weights" / "best.pt"
+        # Default to attention_4gb_v123_augmented_maximum_speed2
+        default_model = Path(settings.BASE_DIR) / "attention_4gb_v123_augmented_maximum_speed2" / "weights" / "best.pt"
         if default_model.exists():
             return str(default_model)
         
@@ -341,15 +352,25 @@ class BirdDetectionService:
         Returns:
             Filtered and improved detections with coordinates in original image space
         """
-        # Filter by confidence threshold
-        logger.info(f"Filtering {len(detections)} detections by confidence threshold {self.confidence_threshold}")
-        for i, det in enumerate(detections):
-            logger.info(f"  Detection {i}: {det['species']} confidence {det['confidence']:.3f} {'PASS' if det['confidence'] >= self.confidence_threshold else 'FILTERED'}")
+        # Filter by species-specific confidence thresholds
+        logger.info(f"Filtering {len(detections)} detections by species-specific confidence thresholds")
+        filtered_detections = []
         
-        filtered_detections = [
-            d for d in detections
-            if d["confidence"] >= self.confidence_threshold
-        ]
+        for i, det in enumerate(detections):
+            species = det['species']
+            confidence = det['confidence']
+            
+            # Get species-specific threshold, fallback to default if not found
+            threshold = self.species_confidence_thresholds.get(
+                species, 
+                self.confidence_threshold
+            )
+            
+            if confidence >= threshold:
+                logger.info(f"  Detection {i}: {species} confidence {confidence:.3f} >= {threshold:.3f} [PASS]")
+                filtered_detections.append(det)
+            else:
+                logger.info(f"  Detection {i}: {species} confidence {confidence:.3f} < {threshold:.3f} [FILTERED - below threshold]")
         
         logger.info(f"After confidence filtering: {len(filtered_detections)} detections remain")
 

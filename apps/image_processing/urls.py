@@ -7,7 +7,7 @@ CAPTURE → CLARIFY → ORGANIZE → REFLECT → ENGAGE
 
 from django.urls import path
 from .views import (
-    dashboard, upload_images, process_images, start_processing,
+    dashboard, upload_images, process_images, start_processing, batch_process_images,
     review_results, review_history, allocate_results, delete_result, delete_allocation, delete_image_upload, ImageListView, model_selection, benchmark_models, image_with_bbox, cache_reset,
     get_years_for_site, get_months_for_site_year, get_result_data
 )
@@ -25,6 +25,7 @@ urlpatterns = [
 
     # CLARIFY Stage - Process images with AI
     path("process/", process_images, name="process"),
+    path("process/batch/", batch_process_images, name="batch_process"),
     path("process/delete/<uuid:image_id>/", delete_image_upload, name="delete_image_upload"),
     path("process/<uuid:image_id>/", start_processing, name="start_processing"),
 

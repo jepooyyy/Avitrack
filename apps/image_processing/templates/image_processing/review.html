@@ -47,6 +47,22 @@
         font-size: 0.75rem;
         font-weight: 600;
     }
+    .view-container {
+        transition: opacity 0.2s ease;
+    }
+    .list-group-item {
+        border: 1px solid #dee2e6;
+        margin-bottom: 0.5rem;
+        border-radius: 0.375rem;
+    }
+    .list-group-item:hover {
+        background-color: #f8f9fa;
+    }
+    .btn-group .btn.active {
+        background-color: #0d6efd;
+        color: white;
+        border-color: #0d6efd;
+    }
 </style>
 {% endblock %}
 
@@ -81,7 +97,22 @@
                         {% endif %}
                     </p>
                 </div>
-                <div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn btn-outline-secondary" onclick="setViewMode('grid')" id="gridViewBtn" title="Grid View">
+                            <i class="fas fa-th"></i>
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary" onclick="setViewMode('list')" id="listViewBtn" title="List View">
+                            <i class="fas fa-list"></i>
+                        </button>
+                    </div>
+                    <select class="form-select form-select-sm" style="width: auto;" onchange="changePerPage(this.value)" id="perPageSelect">
+                        <option value="10" {% if per_page == 10 %}selected{% endif %}>10 per page</option>
+                        <option value="20" {% if per_page == 20 %}selected{% endif %}>20 per page</option>
+                        <option value="30" {% if per_page == 30 %}selected{% endif %}>30 per page</option>
+                        <option value="40" {% if per_page == 40 %}selected{% endif %}>40 per page</option>
+                        <option value="50" {% if per_page == 50 %}selected{% endif %}>50 per page</option>
+                    </select>
                     <button type="button" class="btn btn-outline-info btn-sm" onclick="window.location.reload()">
                         <i class="fas fa-sync-alt me-1"></i>Refresh
                     </button>
@@ -91,10 +122,12 @@
     </div>
 
     {% if pending_results %}
-        <div class="row">
-            {% for result in pending_results %}
-            <div class="col-lg-6 col-md-12 mb-4">
-                <div class="card border-0 shadow-sm">
+        <!-- Grid View -->
+        <div id="gridView" class="view-container">
+            <div class="row">
+                {% for result in pending_results %}
+                <div class="col-lg-6 col-md-12 mb-4">
+                    <div class="card border-0 shadow-sm">
                     <!-- Card Header -->
                     <div class="card-header bg-light">
                         <div class="d-flex justify-content-between align-items-center">
@@ -253,6 +286,135 @@
                 </div>
             </div>
             {% endfor %}
+            </div>
+        </div>
+        
+        <!-- List View -->
+        <div id="listView" class="view-container" style="display: none;">
+            <div class="list-group">
+                {% for result in pending_results %}
+                <div class="list-group-item">
+                    <div class="d-flex align-items-start gap-3">
+                        <!-- Thumbnail -->
+                        <div class="flex-shrink-0" style="width: 150px; height: 100px; overflow: hidden; border-radius: 0.25rem;">
+                            {% if result.image_upload.image_file %}
+                                <img id="listBboxImg{{ result.id }}" 
+                                     src="{% url 'image_processing:image_with_bbox' result.id %}" 
+                                     alt="{{ result.image_upload.title }}"
+                                     onclick="openImageModal('{{ result.image_upload.image_file.url }}', '{{ result.id }}')"
+                                     style="width: 100%; height: 100%; object-fit: cover; cursor: pointer;"
+                                     title="Click to view full size">
+                            {% else %}
+                                <div class="d-flex align-items-center justify-content-center bg-light h-100">
+                                    <i class="fas fa-image fa-2x text-muted"></i>
+                                </div>
+                            {% endif %}
+                        </div>
+                        
+                        <!-- Content -->
+                        <div class="flex-grow-1">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div>
+                                    <h6 class="mb-1">
+                                        <i class="fas fa-image text-primary me-2"></i>{{ result.image_upload.title }}
+                                    </h6>
+                                    <small class="text-muted">{{ result.created_at|date:"M j, Y g:i A" }}</small>
+                                </div>
+                                <span class="badge bg-warning text-dark">Pending Review</span>
+                            </div>
+                            
+                            <div class="row g-2 mb-2">
+                                <div class="col-md-3">
+                                    <small class="text-muted">Species:</small>
+                                    <div class="fw-bold">{{ result.detected_species }}</div>
+                                </div>
+                                <div class="col-md-2">
+                                    <small class="text-muted">Count:</small>
+                                    <div class="fw-bold">{{ result.final_count }}</div>
+                                </div>
+                                <div class="col-md-2">
+                                    <small class="text-muted">Confidence:</small>
+                                    <span class="badge {% if result.confidence_score_display >= 70 %}bg-success{% elif result.confidence_score_display >= 50 %}bg-warning{% else %}bg-danger{% endif %}">
+                                        {{ result.confidence_score_display|floatformat:1 }}%
+                                    </span>
+                                </div>
+                            </div>
+                            
+                            <!-- Action Buttons -->
+                            <div class="d-flex flex-wrap gap-2">
+                                <form method="post" style="display: inline;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="result_id" value="{{ result.id }}">
+                                    <input type="hidden" name="action" value="approve">
+                                    <button type="submit" class="btn btn-success btn-sm">
+                                        <i class="fas fa-check me-1"></i>Approve
+                                    </button>
+                                </form>
+                                
+                                <form method="post" style="display: inline;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="result_id" value="{{ result.id }}">
+                                    <input type="hidden" name="action" value="reject">
+                                    <button type="submit" class="btn btn-danger btn-sm">
+                                        <i class="fas fa-times me-1"></i>Reject
+                                    </button>
+                                </form>
+                                
+                                <button type="button" class="btn btn-warning btn-sm" 
+                                        data-bs-toggle="modal" 
+                                        data-bs-target="#overrideModal{{ result.id }}">
+                                    <i class="fas fa-edit me-1"></i>Override
+                                </button>
+                                
+                                <button type="button" class="btn btn-outline-secondary btn-sm" 
+                                        onclick="confirmDelete('{{ result.id }}')">
+                                    <i class="fas fa-trash me-1"></i>Delete
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Override Modal (same as grid view) -->
+                <div class="modal fade" id="overrideModal{{ result.id }}" tabindex="-1">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title">
+                                    <i class="fas fa-edit me-2"></i>Override Detection Result
+                                </h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <form method="post">
+                                {% csrf_token %}
+                                <input type="hidden" name="result_id" value="{{ result.id }}">
+                                <input type="hidden" name="action" value="override">
+                                <div class="modal-body">
+                                    <div class="mb-3">
+                                        <label class="form-label">New Species</label>
+                                        {{ override_form.new_species }}
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">New Count</label>
+                                        {{ override_form.new_count }}
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">Override Reason</label>
+                                        {{ override_form.override_reason }}
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-warning">
+                                        <i class="fas fa-edit me-1"></i>Override Result
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
         </div>
         
         <!-- Pagination -->
@@ -263,12 +425,12 @@
                     <ul class="pagination justify-content-center">
                         {% if page_obj.has_previous %}
                             <li class="page-item">
-                                <a class="page-link" href="?page=1" aria-label="First">
+                                <a class="page-link" href="?page=1{% if per_page != 10 %}&per_page={{ per_page }}{% endif %}" aria-label="First">
                                     <span aria-hidden="true">&laquo;&laquo;</span>
                                 </a>
                             </li>
                             <li class="page-item">
-                                <a class="page-link" href="?page={{ page_obj.previous_page_number }}" aria-label="Previous">
+                                <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if per_page != 10 %}&per_page={{ per_page }}{% endif %}" aria-label="Previous">
                                     <span aria-hidden="true">&laquo;</span>
                                 </a>
                             </li>
@@ -281,19 +443,19 @@
                                 </li>
                             {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
                                 <li class="page-item">
-                                    <a class="page-link" href="?page={{ num }}">{{ num }}</a>
+                                    <a class="page-link" href="?page={{ num }}{% if per_page != 10 %}&per_page={{ per_page }}{% endif %}">{{ num }}</a>
                                 </li>
                             {% endif %}
                         {% endfor %}
                         
                         {% if page_obj.has_next %}
                             <li class="page-item">
-                                <a class="page-link" href="?page={{ page_obj.next_page_number }}" aria-label="Next">
+                                <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if per_page != 10 %}&per_page={{ per_page }}{% endif %}" aria-label="Next">
                                     <span aria-hidden="true">&raquo;</span>
                                 </a>
                             </li>
                             <li class="page-item">
-                                <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}" aria-label="Last">
+                                <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if per_page != 10 %}&per_page={{ per_page }}{% endif %}" aria-label="Last">
                                     <span aria-hidden="true">&raquo;&raquo;</span>
                                 </a>
                             </li>
@@ -391,6 +553,63 @@
 
 {% block extra_js %}
 <script>
+// View mode state for review page
+let reviewViewMode = localStorage.getItem('reviewViewMode') || 'grid';
+
+// Initialize view mode on page load
+document.addEventListener('DOMContentLoaded', function() {
+    setReviewViewMode(reviewViewMode, false); // false = don't save to localStorage (already set)
+});
+
+// Change items per page for review page
+function changePerPage(value) {
+    const urlParams = new URLSearchParams(window.location.search);
+    urlParams.set('per_page', value);
+    urlParams.delete('page'); // Reset to page 1 when changing per_page
+    window.location.href = window.location.pathname + '?' + urlParams.toString();
+}
+
+// Set view mode (grid or list) for review page
+function setViewMode(mode) {
+    setReviewViewMode(mode, true);
+}
+
+function setReviewViewMode(mode, saveToStorage = true) {
+    reviewViewMode = mode;
+    
+    const gridView = document.getElementById('gridView');
+    const listView = document.getElementById('listView');
+    const gridBtn = document.getElementById('gridViewBtn');
+    const listBtn = document.getElementById('listViewBtn');
+    
+    if (mode === 'grid') {
+        if (gridView) gridView.style.display = 'block';
+        if (listView) listView.style.display = 'none';
+        if (gridBtn) {
+            gridBtn.classList.add('active');
+            gridBtn.classList.remove('btn-outline-secondary');
+        }
+        if (listBtn) {
+            listBtn.classList.remove('active');
+            listBtn.classList.add('btn-outline-secondary');
+        }
+    } else {
+        if (gridView) gridView.style.display = 'none';
+        if (listView) listView.style.display = 'block';
+        if (listBtn) {
+            listBtn.classList.add('active');
+            listBtn.classList.remove('btn-outline-secondary');
+        }
+        if (gridBtn) {
+            gridBtn.classList.remove('active');
+            gridBtn.classList.add('btn-outline-secondary');
+        }
+    }
+    
+    if (saveToStorage) {
+        localStorage.setItem('reviewViewMode', mode);
+    }
+}
 // Store current image URLs for modal
 let currentOriginalUrl = '';
 let currentBboxUrl = '';

@@ -92,33 +92,89 @@
                 <div class="card-body">
                     <form method="post">
                         {% csrf_token %}
-                        <div class="row analytics-report-configs">
-                            {% for config in configurations %}
-                            <div class="col-md-6 mb-3">
-                                <div class="card border">
-                                    <div class="card-body">
-                                        <div class="form-check">
-                                            <input class="form-check-input" type="radio"
-                                                   name="configuration" value="{{ config.id }}"
-                                                   id="config_{{ config.id }}" required>
-                                            <label class="form-check-label" for="config_{{ config.id }}">
-                                                <strong>{{ config.name }}</strong>
-                                            </label>
-                                        </div>
-                                        <p class="small text-muted mt-2">{{ config.description }}</p>
-                                        <div class="small">
-                                            <span class="badge bg-info">{{ config.get_report_type_display }}</span>
-                                            {% if config.include_charts %}
-                                            <span class="badge bg-dark">Charts</span>
-                                            {% endif %}
-                                            {% if config.include_maps %}
-                                            <span class="badge bg-success">Maps</span>
-                                            {% endif %}
+                        
+                        <!-- Report Type Selection -->
+                        <div class="mb-4">
+                            <label class="form-label fw-bold">
+                                <i class="fas fa-file-alt me-2"></i>Select Report Type
+                            </label>
+                            <div class="row analytics-report-configs">
+                                {% for config in configurations %}
+                                <div class="col-md-6 mb-3">
+                                    <div class="card border">
+                                        <div class="card-body">
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="radio"
+                                                       name="configuration" value="{{ config.id }}"
+                                                       id="config_{{ config.id }}" required>
+                                                <label class="form-check-label" for="config_{{ config.id }}">
+                                                    <strong>{{ config.name }}</strong>
+                                                </label>
+                                            </div>
+                                            <p class="small text-muted mt-2">{{ config.description }}</p>
+                                            <div class="small">
+                                                <span class="badge bg-info">{{ config.get_report_type_display }}</span>
+                                                {% if config.include_charts %}
+                                                <span class="badge bg-dark">Charts</span>
+                                                {% endif %}
+                                                {% if config.include_maps %}
+                                                <span class="badge bg-success">Maps</span>
+                                                {% endif %}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
+                                {% endfor %}
                             </div>
-                            {% endfor %}
+                        </div>
+
+                        <!-- Date Range Selection -->
+                        <div class="mb-4">
+                            <label class="form-label fw-bold">
+                                <i class="fas fa-calendar-alt me-2"></i>Date Range
+                            </label>
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label for="date_range_start" class="form-label">Start Date</label>
+                                    <input type="date" class="form-control" id="date_range_start" 
+                                           name="date_range_start" 
+                                           value="{{ default_start_date|date:'Y-m-d' }}">
+                                    <small class="text-muted">Leave empty to use all available data</small>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label for="date_range_end" class="form-label">End Date</label>
+                                    <input type="date" class="form-control" id="date_range_end" 
+                                           name="date_range_end" 
+                                           value="{{ default_end_date|date:'Y-m-d' }}">
+                                    <small class="text-muted">Leave empty to use today's date</small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Site Selection -->
+                        <div class="mb-4">
+                            <label class="form-label fw-bold">
+                                <i class="fas fa-map-marker-alt me-2"></i>Filter by Sites (Optional)
+                            </label>
+                            <select class="form-select" id="include_sites" name="include_sites" multiple size="5">
+                                {% for site in sites %}
+                                <option value="{{ site.name }}">{{ site.name }} ({{ site.site_type }})</option>
+                                {% endfor %}
+                            </select>
+                            <small class="text-muted">Hold Ctrl/Cmd to select multiple sites. Leave empty to include all sites.</small>
+                        </div>
+
+                        <!-- Species Selection -->
+                        <div class="mb-4">
+                            <label class="form-label fw-bold">
+                                <i class="fas fa-paw me-2"></i>Filter by Species (Optional)
+                            </label>
+                            <select class="form-select" id="include_species" name="include_species" multiple size="5">
+                                {% for species in species_list %}
+                                <option value="{{ species.name }}">{{ species.name }} ({{ species.scientific_name }})</option>
+                                {% endfor %}
+                            </select>
+                            <small class="text-muted">Hold Ctrl/Cmd to select multiple species. Leave empty to include all species.</small>
                         </div>
 
                         {% if configurations %}

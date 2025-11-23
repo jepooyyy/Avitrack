@@ -296,7 +296,18 @@ def census_records_view(request):
 def report_generator_view(request):
     """Report generation interface"""
 
+    from apps.fauna.models import Species
+    from apps.locations.models import Site
+    from django.utils import timezone
+    from datetime import timedelta
+
     configurations = ReportConfiguration.objects.filter(is_active=True).order_by('name')
+    sites = Site.objects.filter(is_archived=False).order_by('name')
+    species_list = Species.objects.filter(is_archived=False).order_by('name')
+
+    # Default date range (last year)
+    default_start_date = timezone.now().date() - timedelta(days=365)
+    default_end_date = timezone.now().date()
 
     if request.method == 'POST':
         config_id = request.POST.get('configuration')
@@ -306,6 +317,29 @@ def report_generator_view(request):
             # Check if this is a DOCX report (Asian Waterfowl Census)
             if config.report_type == 'ASIAN_WATERFOWL_CENSUS':
                 return redirect('analytics_new:docx_template_mapper')
+
+            # Get user-selected parameters (override config if provided)
+            from datetime import datetime
+            date_range_start = request.POST.get('date_range_start')
+            date_range_end = request.POST.get('date_range_end')
+            include_species = request.POST.getlist('include_species')
+            include_sites = request.POST.getlist('include_sites')
+
+            # Convert string dates to date objects
+            if date_range_start:
+                try:
+                    config.date_range_start = datetime.strptime(date_range_start, '%Y-%m-%d').date()
+                except (ValueError, TypeError):
+                    config.date_range_start = None
+            if date_range_end:
+                try:
+                    config.date_range_end = datetime.strptime(date_range_end, '%Y-%m-%d').date()
+                except (ValueError, TypeError):
+                    config.date_range_end = None
+            if include_species:
+                config.include_species = include_species
+            if include_sites:
+                config.include_sites = include_sites
 
             # Generate comprehensive report
             report_data = generate_comprehensive_report(config, request.user)
@@ -353,6 +387,10 @@ def report_generator_view(request):
 
     context = {
         'configurations': configurations,
+        'sites': sites,
+        'species_list': species_list,
+        'default_start_date': default_start_date,
+        'default_end_date': default_end_date,
         'page_title': 'Report Generator',
     }
 
@@ -360,12 +398,14 @@ def report_generator_view(request):
 
 
 def generate_comprehensive_report(config, user):
-    """Generate comprehensive report data from all systems"""
+    """Generate focused report data - each report type shows only relevant information"""
     from apps.fauna.models import Species
     from apps.locations.models import Site, Census, CensusObservation
-    from apps.users.models import User
-    from django.db.models import Sum, Count
+    from django.db.models import Sum, Count, Avg, Max, Min, Q
+    from django.db.models.functions import ExtractYear, ExtractMonth
     from django.utils import timezone
+    from collections import defaultdict
+    from datetime import timedelta
 
     report_data = {
         'generated_by': user,
@@ -373,121 +413,386 @@ def generate_comprehensive_report(config, user):
         'configuration': config,
     }
 
-    # Get date range from configuration or default to last 60 days
-    start_date = config.date_range_start or (timezone.now().date() - timezone.timedelta(days=60))
-    end_date = config.date_range_end or timezone.now().date()
+    # Get date range from configuration or default to all available data
+    # If no date range specified, use a wide range to get all data
+    if config.date_range_start and config.date_range_end:
+        start_date = config.date_range_start
+        end_date = config.date_range_end
+    else:
+        # Default to last year if no range specified, or use all data
+        start_date = config.date_range_start or (timezone.now().date() - timezone.timedelta(days=365))
+        end_date = config.date_range_end or timezone.now().date()
+    
     report_data['date_range'] = f"{start_date} to {end_date}"
+    report_data['start_date'] = start_date
+    report_data['end_date'] = end_date
 
-    # Species Management Data
-    if config.report_type in ["SPECIES_SUMMARY"]:
+    # Filter species and sites if specified in config
+    species_filter = config.include_species if config.include_species else None
+    sites_filter = config.include_sites if config.include_sites else None
+
+    # ========== SPECIES SUMMARY REPORT ==========
+    # Focus: Species information only - names, counts, presence, basic stats
+    if config.report_type == "SPECIES_SUMMARY":
         species_data = []
-        target_species = Species.objects.filter(name__icontains='egret') | Species.objects.filter(name__icontains='heron')
+        if species_filter:
+            target_species = Species.objects.filter(name__in=species_filter, is_archived=False)
+        else:
+            target_species = Species.objects.filter(is_archived=False)
 
         for species in target_species:
             observations = CensusObservation.objects.filter(
                 species=species,
                 census__census_date__gte=start_date,
-                census__census_date__lte=end_date
+                census__census_date__lte=end_date,
+                is_archived=False
             )
 
             if observations.exists():
                 total_count = observations.aggregate(total=Sum('count'))['total'] or 0
+                observation_count = observations.count()
+                avg_count = observations.aggregate(avg=Avg('count'))['avg'] or 0
+                max_count = observations.aggregate(max=Max('count'))['max'] or 0
                 sites_with_presence = observations.values('census__month__year__site').distinct().count()
+                site_list = list(observations.values_list('census__month__year__site__name', flat=True).distinct())
 
                 species_data.append({
                     'name': species.name,
                     'scientific_name': species.scientific_name,
                     'iucn_status': species.iucn_status,
+                    'family': species.family.display_name if species.family else 'Unknown',
                     'total_count': total_count,
+                    'observation_count': observation_count,
+                    'avg_count': round(avg_count, 2),
+                    'max_count': max_count,
                     'sites_with_presence': sites_with_presence,
+                    'site_list': site_list,
                 })
 
-        report_data['species_data'] = species_data
+        report_data['species_data'] = sorted(species_data, key=lambda x: x['total_count'], reverse=True)
         report_data['species_count'] = len(species_data)
+        if species_data:
+            report_data['total_all_species'] = sum(s['total_count'] for s in species_data)
 
-    # Site Management Data
-    if config.report_type in ["SITE_COMPARISON"]:
+    # ========== SITE COMPARISON REPORT ==========
+    # Focus: Site comparison only - site names, bird counts, species diversity, comparisons
+    elif config.report_type == "SITE_COMPARISON":
         sites_data = []
-        sites = Site.objects.filter(is_archived=False)
+        if sites_filter:
+            sites = Site.objects.filter(name__in=sites_filter, is_archived=False)
+        else:
+            sites = Site.objects.filter(is_archived=False)
 
         for site in sites:
-            census_records = Census.objects.filter(
-                month__year__site=site,
-                census_date__gte=start_date,
-                census_date__lte=end_date
+            observations = CensusObservation.objects.filter(
+                census__month__year__site=site,
+                census__census_date__gte=start_date,
+                census__census_date__lte=end_date,
+                is_archived=False
             )
 
-            if census_records.exists():
-                observations = CensusObservation.objects.filter(census__month__year__site=site)
+            if observations.exists():
                 total_birds = observations.aggregate(total=Sum('count'))['total'] or 0
                 species_diversity = observations.values('species').distinct().count()
+                census_count = Census.objects.filter(
+                    month__year__site=site,
+                    census_date__gte=start_date,
+                    census_date__lte=end_date
+                ).count()
+                avg_birds_per_census = total_birds / census_count if census_count > 0 else 0
+                
+                top_species = observations.values(
+                    'species__name', 'species__scientific_name'
+                ).annotate(
+                    species_count=Sum('count')
+                ).order_by('-species_count')[:5]
 
                 sites_data.append({
                     'name': site.name,
                     'site_type': site.site_type,
-                    'coordinates': site.coordinates,
-                    'area_hectares': None,  # Field not available in current model
                     'total_birds': total_birds,
                     'species_diversity': species_diversity,
-                    'census_count': census_records.count(),
+                    'census_count': census_count,
+                    'avg_birds_per_census': round(avg_birds_per_census, 2),
+                    'top_species': list(top_species),
                 })
 
-        report_data['sites_data'] = sites_data
+        report_data['sites_data'] = sorted(sites_data, key=lambda x: x['total_birds'], reverse=True)
         report_data['sites_count'] = len(sites_data)
+        if sites_data:
+            report_data['total_all_sites'] = sum(s['total_birds'] for s in sites_data)
+            report_data['avg_birds_per_site'] = report_data['total_all_sites'] / len(sites_data)
+            report_data['max_species_diversity'] = max(s['species_diversity'] for s in sites_data)
 
-    # Census Management Data
-    if config.report_type in ["MONTHLY_SUMMARY"]:
-        census_data = []
+    # ========== POPULATION TRENDS REPORT ==========
+    # Focus: Trend analysis only - year-over-year changes, trend directions, statistical trends
+    elif config.report_type == "POPULATION_TRENDS":
+        trends_data = []
+        species_with_data = Species.objects.filter(
+            census_observations__census__census_date__gte=start_date,
+            census_observations__census__census_date__lte=end_date,
+            is_archived=False
+        ).distinct()
+        
+        if species_filter:
+            species_with_data = species_with_data.filter(name__in=species_filter)
+        
+        for species in species_with_data:
+            observations = CensusObservation.objects.filter(
+                species=species,
+                census__census_date__gte=start_date,
+                census__census_date__lte=end_date,
+                is_archived=False
+            )
+            
+            if observations.exists():
+                yearly_trends = observations.annotate(
+                    year=ExtractYear('census__census_date')
+                ).values('year').annotate(
+                    total_count=Sum('count'),
+                    avg_count=Avg('count'),
+                    max_count=Max('count'),
+                    min_count=Min('count'),
+                    observation_count=Count('id')
+                ).order_by('year')
+                
+                yearly_list = list(yearly_trends)
+                trend_direction = "STABLE"
+                trend_percentage = 0
+                if len(yearly_list) >= 2:
+                    first_year = yearly_list[0]['total_count']
+                    last_year = yearly_list[-1]['total_count']
+                    if first_year > 0:
+                        trend_percentage = ((last_year - first_year) / first_year) * 100
+                    if last_year > first_year * 1.1:
+                        trend_direction = "INCREASING"
+                    elif last_year < first_year * 0.9:
+                        trend_direction = "DECREASING"
+                
+                trends_data.append({
+                    'species_name': species.name,
+                    'scientific_name': species.scientific_name,
+                    'trend_direction': trend_direction,
+                    'trend_percentage': round(trend_percentage, 2),
+                    'yearly_trends': list(yearly_trends),
+                })
+        
+        report_data['trends_data'] = sorted(trends_data, key=lambda x: abs(x.get('trend_percentage', 0)), reverse=True)
+        report_data['trends_count'] = len(trends_data)
+
+    # ========== CONSERVATION STATUS REPORT ==========
+    # Focus: Conservation information only - IUCN status, threatened species, conservation priorities
+    elif config.report_type == "CONSERVATION_STATUS":
+        status_groups = defaultdict(list)
+        species_with_data = Species.objects.filter(
+            census_observations__census__census_date__gte=start_date,
+            census_observations__census__census_date__lte=end_date,
+            is_archived=False
+        ).distinct()
+        
+        if species_filter:
+            species_with_data = species_with_data.filter(name__in=species_filter)
+        
+        for species in species_with_data:
+            observations = CensusObservation.objects.filter(
+                species=species,
+                census__census_date__gte=start_date,
+                census__census_date__lte=end_date,
+                is_archived=False
+            )
+            
+            if observations.exists():
+                total_count = observations.aggregate(total=Sum('count'))['total'] or 0
+                sites_count = observations.values('census__month__year__site').distinct().count()
+                
+                status_groups[species.iucn_status].append({
+                    'name': species.name,
+                    'scientific_name': species.scientific_name,
+                    'total_count': total_count,
+                    'sites_count': sites_count,
+                })
+        
+        status_priority = ['CR', 'EN', 'VU', 'NT', 'LC']
+        conservation_data = []
+        for status in status_priority:
+            if status in status_groups:
+                species_list = sorted(status_groups[status], key=lambda x: x['total_count'], reverse=True)
+                total_for_status = sum(s['total_count'] for s in species_list)
+                conservation_data.append({
+                    'status': status,
+                    'status_display': dict(Species.IUCNStatus.choices).get(status, status),
+                    'species_count': len(species_list),
+                    'total_count': total_for_status,
+                    'species_list': species_list,
+                })
+        
+        report_data['conservation_data'] = conservation_data
+        if conservation_data:
+            report_data['total_threatened_species'] = sum(
+                g['species_count'] for g in conservation_data 
+                if g['status'] in ['CR', 'EN', 'VU']
+            )
+            report_data['total_threatened_count'] = sum(
+                g['total_count'] for g in conservation_data 
+                if g['status'] in ['CR', 'EN', 'VU']
+            )
+
+    # ========== MONTHLY SUMMARY REPORT ==========
+    # Focus: Monthly data only - month-by-month breakdowns, monthly statistics
+    elif config.report_type == "MONTHLY_SUMMARY":
+        monthly_summaries = []
         census_records = Census.objects.filter(
             census_date__gte=start_date,
-            census_date__lte=end_date
-        ).select_related('lead_observer', 'month__year__site')
+            census_date__lte=end_date,
+            is_archived=False
+        )
 
-        for census in census_records:
-            observations = CensusObservation.objects.filter(census=census)
+        if sites_filter:
+            census_records = census_records.filter(month__year__site__name__in=sites_filter)
+        
+        monthly_data = census_records.annotate(
+            year=ExtractYear('census_date'),
+            month_num=ExtractMonth('census_date')
+        ).values('year', 'month_num').annotate(
+            census_count=Count('id')
+        ).order_by('year', 'month_num')
+        
+        for month_info in monthly_data:
+            year = month_info['year']
+            month = month_info['month_num']
+            month_censuses = census_records.filter(
+                census_date__year=year,
+                census_date__month=month
+            )
+            
+            observations = CensusObservation.objects.filter(
+                census__in=month_censuses,
+                is_archived=False
+            )
             total_birds = observations.aggregate(total=Sum('count'))['total'] or 0
-
-            species_breakdown = {}
-            for obs in observations:
-                species_name = obs.species.name if obs.species else obs.species_name
-                species_breakdown[species_name] = obs.count
-
-            census_data.append({
-                'site': census.month.year.site.name,
-                'date': census.census_date,
-                'observer': census.lead_observer.employee_id if census.lead_observer else 'Unknown',
+            species_count = observations.values('species').distinct().count()
+            avg_birds_per_census = total_birds / month_info['census_count'] if month_info['census_count'] > 0 else 0
+            
+            monthly_summaries.append({
+                'year': year,
+                'month': month,
+                'month_name': timezone.datetime(year, month, 1).strftime('%B %Y'),
+                'census_count': month_info['census_count'],
                 'total_birds': total_birds,
-                'species_count': len(species_breakdown),
-                'species_breakdown': species_breakdown,
+                'species_count': species_count,
+                'avg_birds_per_census': round(avg_birds_per_census, 2),
             })
+        
+        report_data['monthly_summaries'] = monthly_summaries
+        report_data['total_months'] = len(monthly_summaries)
+        if monthly_summaries:
+            report_data['total_all_birds'] = sum(m['total_birds'] for m in monthly_summaries)
+            report_data['peak_month'] = max(monthly_summaries, key=lambda x: x['total_birds'])
+            report_data['avg_birds_per_month'] = report_data['total_all_birds'] / len(monthly_summaries)
 
-        report_data['census_data'] = census_data
-        report_data['total_records'] = len(census_records)
-
-    # Personnel Data
-    personnel_data = []
-    users = User.objects.filter(is_active=True)
-    for user in users:
-        # Get user's activity
-        census_count = Census.objects.filter(lead_observer=user).count()
-        observations_count = CensusObservation.objects.filter(census__lead_observer=user).count()
-
-        personnel_data.append({
-            'employee_id': user.employee_id,
-            'name': f"{user.first_name} {user.last_name}",
-            'role': user.role,
-            'census_observations': census_count,
-            'species_observations': observations_count,
-        })
-
-    report_data['personnel_data'] = personnel_data
-    report_data['personnel_count'] = len(personnel_data)
+    # ========== ANNUAL REVIEW REPORT ==========
+    # Focus: Annual data only - year summary, annual comparisons, year highlights
+    elif config.report_type == "ANNUAL_REVIEW":
+        if start_date.year == end_date.year:
+            report_year = start_date.year
+        else:
+            report_year = end_date.year
+        
+        yearly_observations = CensusObservation.objects.filter(
+            census__census_date__year=report_year,
+            is_archived=False
+        )
+        
+        if sites_filter:
+            yearly_observations = yearly_observations.filter(
+                census__month__year__site__name__in=sites_filter
+            )
+        
+        total_birds = yearly_observations.aggregate(total=Sum('count'))['total'] or 0
+        
+        # Count distinct species - handle both species FK and species_name fallback
+        species_with_fk = yearly_observations.exclude(species__isnull=True).values('species').distinct().count()
+        species_without_fk = yearly_observations.filter(species__isnull=True).values('species_name').distinct().count()
+        total_species = species_with_fk + species_without_fk
+        
+        total_census = Census.objects.filter(
+            census_date__year=report_year,
+            is_archived=False
+        ).count()
+        
+        # Get top species - handle both species FK and species_name
+        # First, get species with FK
+        top_species_with_fk = yearly_observations.exclude(species__isnull=True).values(
+            'species__name', 'species__scientific_name'
+        ).annotate(
+            total_count=Sum('count')
+        )
+        
+        # Then, get species without FK (using species_name)
+        top_species_without_fk = yearly_observations.filter(species__isnull=True).values(
+            'species_name'
+        ).annotate(
+            total_count=Sum('count')
+        )
+        
+        # Combine and get top 10
+        all_species = []
+        for item in top_species_with_fk:
+            all_species.append({
+                'species__name': item.get('species__name'),
+                'species__scientific_name': item.get('species__scientific_name'),
+                'total_count': item.get('total_count', 0)
+            })
+        for item in top_species_without_fk:
+            all_species.append({
+                'species__name': item.get('species_name'),
+                'species__scientific_name': None,
+                'total_count': item.get('total_count', 0)
+            })
+        
+        # Sort by total_count and get top 10
+        top_species = sorted(all_species, key=lambda x: x['total_count'], reverse=True)[:10]
+        
+        # Monthly breakdown - handle both species FK and species_name
+        monthly_data = []
+        for month_num in range(1, 13):
+            month_obs = yearly_observations.filter(census__census_date__month=month_num)
+            month_birds = month_obs.aggregate(total=Sum('count'))['total'] or 0
+            if month_birds > 0:
+                month_species_fk = month_obs.exclude(species__isnull=True).values('species').distinct().count()
+                month_species_name = month_obs.filter(species__isnull=True).values('species_name').distinct().count()
+                month_species_count = month_species_fk + month_species_name
+                monthly_data.append({
+                    'month': month_num,
+                    'total_birds': month_birds,
+                    'species_count': month_species_count
+                })
+        
+        monthly_breakdown = monthly_data
+        
+        prev_year = report_year - 1
+        prev_year_total = CensusObservation.objects.filter(
+            census__census_date__year=prev_year,
+            is_archived=False
+        ).aggregate(total=Sum('count'))['total'] or 0
+        year_over_year_change = 0
+        if prev_year_total > 0:
+            year_over_year_change = ((total_birds - prev_year_total) / prev_year_total) * 100
+        
+        report_data['report_year'] = report_year
+        report_data['total_birds'] = total_birds
+        report_data['total_species'] = total_species
+        report_data['total_census'] = total_census
+        report_data['top_species'] = list(top_species)
+        report_data['monthly_breakdown'] = list(monthly_breakdown)
+        report_data['prev_year_total'] = prev_year_total
+        report_data['year_over_year_change'] = round(year_over_year_change, 2)
 
     return report_data
 
 
 def generate_html_report(report_data, config):
-    """Generate HTML report content"""
+    """Generate focused HTML report - each report type shows only relevant information"""
     html = f"""
     <!DOCTYPE html>
     <html>
@@ -495,127 +800,386 @@ def generate_html_report(report_data, config):
         <title>{config.name} - AVICAST Analytics Report</title>
         <meta charset="utf-8">
         <style>
-            body {{ font-family: Arial, sans-serif; margin: 40px; }}
-            .header {{ text-align: center; margin-bottom: 30px; }}
-            .section {{ margin: 30px 0; }}
-            .section h2 {{ color: #333; border-bottom: 2px solid #007bff; padding-bottom: 5px; }}
-            table {{ width: 100%; border-collapse: collapse; margin: 10px 0; }}
-            th, td {{ border: 1px solid #ddd; padding: 8px; text-align: left; }}
-            th {{ background-color: #f2f2f2; }}
-            .summary {{ background-color: #e7f3ff; padding: 15px; border-radius: 5px; margin: 10px 0; }}
-            .count {{ font-size: 1.2em; font-weight: bold; color: #007bff; }}
+            body {{ font-family: 'Segoe UI', Arial, sans-serif; margin: 40px; background-color: #f5f5f5; }}
+            .container {{ max-width: 1200px; margin: 0 auto; background-color: white; padding: 30px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }}
+            .header {{ text-align: center; margin-bottom: 40px; padding-bottom: 20px; border-bottom: 3px solid #007bff; }}
+            .header h1 {{ color: #007bff; margin-bottom: 10px; }}
+            .section {{ margin: 40px 0; }}
+            .section h2 {{ color: #333; border-bottom: 2px solid #007bff; padding-bottom: 10px; margin-bottom: 20px; }}
+            .section h3 {{ color: #555; margin-top: 25px; margin-bottom: 15px; }}
+            table {{ width: 100%; border-collapse: collapse; margin: 15px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }}
+            th, td {{ border: 1px solid #ddd; padding: 12px; text-align: left; }}
+            th {{ background-color: #007bff; color: white; font-weight: bold; }}
+            tr:nth-child(even) {{ background-color: #f9f9f9; }}
+            tr:hover {{ background-color: #f0f8ff; }}
+            .summary {{ background: linear-gradient(135deg, #e7f3ff 0%, #d0e7ff 100%); padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #007bff; }}
+            .summary-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-top: 15px; }}
+            .summary-item {{ background-color: white; padding: 15px; border-radius: 5px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }}
+            .summary-item strong {{ display: block; color: #666; font-size: 0.9em; margin-bottom: 5px; }}
+            .count {{ font-size: 1.5em; font-weight: bold; color: #007bff; }}
+            .highlight {{ background-color: #fff3cd; padding: 10px; border-left: 4px solid #ffc107; margin: 10px 0; }}
+            .trend-up {{ color: #28a745; font-weight: bold; }}
+            .trend-down {{ color: #dc3545; font-weight: bold; }}
+            .trend-stable {{ color: #6c757d; font-weight: bold; }}
+            .sub-table {{ margin-left: 20px; margin-top: 10px; font-size: 0.9em; }}
+            .footer {{ margin-top: 40px; padding-top: 20px; border-top: 2px solid #ddd; text-align: center; color: #666; font-size: 0.9em; }}
+            .badge {{ display: inline-block; padding: 3px 8px; border-radius: 3px; font-size: 0.85em; font-weight: bold; }}
+            .badge-cr {{ background-color: #dc3545; color: white; }}
+            .badge-en {{ background-color: #fd7e14; color: white; }}
+            .badge-vu {{ background-color: #ffc107; color: #333; }}
+            .badge-nt {{ background-color: #17a2b8; color: white; }}
+            .badge-lc {{ background-color: #28a745; color: white; }}
         </style>
     </head>
     <body>
+        <div class="container">
         <div class="header">
             <h1>{config.name}</h1>
-            <p>AVICAST Analytics Report</p>
-            <p>Generated on: {report_data['generated_at'].strftime('%Y-%m-%d %H:%M')}</p>
-            <p>Report Period: {report_data['date_range']}</p>
+                <p style="font-size: 1.1em; color: #666;">AVICAST Wildlife Monitoring & Analytics Platform</p>
+                <p><strong>Generated on:</strong> {report_data['generated_at'].strftime('%B %d, %Y at %I:%M %p')}</p>
+                <p><strong>Report Period:</strong> {report_data['date_range']}</p>
         </div>
     """
 
-    # Species Section
-    if 'species_data' in report_data:
-        html += f"""
-        <div class="section">
-            <h2>Species Management Summary</h2>
-            <div class="summary">
-                <p><strong>Total Species Monitored:</strong> <span class="count">{report_data['species_count']}</span></p>
+    # ========== SPECIES SUMMARY REPORT ==========
+    if config.report_type == "SPECIES_SUMMARY":
+        if 'species_data' not in report_data or not report_data.get('species_data'):
+            html += f"""
+            <div class="section">
+                <h2>Species Summary</h2>
+                <div class="summary">
+                    <p style="color: #666; font-style: italic;">No species data found for the selected date range ({report_data['date_range']}).</p>
+                    <p style="color: #666; font-size: 0.9em;">Please adjust the date range or ensure census observations have been recorded.</p>
+                </div>
             </div>
+            """
+        elif 'species_data' in report_data:
+            html += f"""
+        <div class="section">
+                <h2>Species Summary</h2>
+            <div class="summary">
+                    <div class="summary-grid">
+                        <div class="summary-item">
+                            <strong>Total Species</strong>
+                            <span class="count">{report_data['species_count']}</span>
+            </div>
+                        <div class="summary-item">
+                            <strong>Total Birds Recorded</strong>
+                            <span class="count">{report_data.get('total_all_species', 0):,}</span>
+                        </div>
+                    </div>
+                </div>
             <table>
                 <thead>
                     <tr>
                         <th>Species Name</th>
                         <th>Scientific Name</th>
+                            <th>Family</th>
                         <th>IUCN Status</th>
                         <th>Total Count</th>
+                            <th>Observations</th>
+                            <th>Avg per Obs</th>
+                            <th>Peak Count</th>
                         <th>Sites Present</th>
                     </tr>
                 </thead>
                 <tbody>
         """
         for species in report_data['species_data']:
+            iucn_badge = f'<span class="badge badge-{species["iucn_status"].lower()}">{species["iucn_status"]}</span>'
             html += f"""
                     <tr>
-                        <td>{species['name']}</td>
-                        <td>{species['scientific_name']}</td>
-                        <td>{species['iucn_status']}</td>
-                        <td>{species['total_count']}</td>
+                            <td><strong>{species['name']}</strong></td>
+                            <td><em>{species['scientific_name']}</em></td>
+                            <td>{species.get('family', 'Unknown')}</td>
+                            <td>{iucn_badge}</td>
+                            <td><strong>{species['total_count']:,}</strong></td>
+                            <td>{species['observation_count']}</td>
+                            <td>{species['avg_count']:.1f}</td>
+                            <td>{species['max_count']}</td>
                         <td>{species['sites_with_presence']}</td>
                     </tr>
             """
         html += """
-                </tbody>
-            </table>
-        </div>
+                    </tbody>
+                </table>
+            </div>
         """
 
-    # Sites Section
-    if 'sites_data' in report_data:
-        html += f"""
-        <div class="section">
-            <h2>Site Management Summary</h2>
-            <div class="summary">
-                <p><strong>Total Sites:</strong> <span class="count">{report_data['sites_count']}</span></p>
+    # ========== SITE COMPARISON REPORT ==========
+    elif config.report_type == "SITE_COMPARISON":
+        if 'sites_data' not in report_data or not report_data.get('sites_data'):
+            html += f"""
+            <div class="section">
+                <h2>Site Comparison</h2>
+                <div class="summary">
+                    <p style="color: #666; font-style: italic;">No site data found for the selected date range ({report_data['date_range']}).</p>
+                    <p style="color: #666; font-size: 0.9em;">Please adjust the date range or ensure census observations have been recorded.</p>
+                </div>
             </div>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Site Name</th>
-                        <th>Type</th>
-                        <th>Total Birds</th>
-                        <th>Species Diversity</th>
-                        <th>Census Count</th>
-                    </tr>
-                </thead>
-                <tbody>
+            """
+        elif 'sites_data' in report_data:
+            html += f"""
+            <div class="section">
+                <h2>Site Comparison Report</h2>
+                <div class="summary">
+                    <h3 style="margin-top: 0;">Overall Statistics</h3>
+                    <div class="summary-grid">
+                        <div class="summary-item">
+                            <strong>Total Sites Analyzed</strong>
+                            <span class="count">{report_data['sites_count']}</span>
+        </div>
+                        <div class="summary-item">
+                            <strong>Total Birds Across All Sites</strong>
+                            <span class="count">{report_data.get('total_all_sites', 0):,}</span>
+                        </div>
+                        <div class="summary-item">
+                            <strong>Average Birds per Site</strong>
+                            <span class="count">{report_data.get('avg_birds_per_site', 0):.0f}</span>
+                        </div>
+                        <div class="summary-item">
+                            <strong>Maximum Species Diversity</strong>
+                            <span class="count">{report_data.get('max_species_diversity', 0)}</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <h3>Detailed Site Information</h3>
         """
         for site in report_data['sites_data']:
             html += f"""
-                    <tr>
-                        <td>{site['name']}</td>
-                        <td>{site['site_type']}</td>
-                        <td>{site['total_birds']}</td>
-                        <td>{site['species_diversity']}</td>
-                        <td>{site['census_count']}</td>
-                    </tr>
+                <div class="section" style="border: 1px solid #ddd; padding: 20px; margin: 20px 0; border-radius: 5px;">
+                    <h3>{site['name']}</h3>
+                    <div class="summary-grid">
+                        <div class="summary-item">
+                            <strong>Site Type</strong>
+                            <span class="count">{site['site_type'].title()}</span>
+                        </div>
+                        <div class="summary-item">
+                            <strong>Total Birds</strong>
+                            <span class="count">{site['total_birds']:,}</span>
+                        </div>
+                        <div class="summary-item">
+                            <strong>Species Diversity</strong>
+                            <span class="count">{site['species_diversity']}</span>
+                        </div>
+                        <div class="summary-item">
+                            <strong>Census Count</strong>
+                            <span class="count">{site['census_count']}</span>
+                        </div>
+                        <div class="summary-item">
+                            <strong>Avg Birds per Census</strong>
+                            <span class="count">{site['avg_birds_per_census']:.1f}</span>
+                        </div>
+                    </div>
             """
+            if site.get('top_species'):
+                html += f"""
+                    <p style="margin-top: 15px;">
+                        <strong>Top Species:</strong> {', '.join([f"{s.get('species__name', 'Unknown')} ({s.get('species_count', 0):,})" for s in site['top_species'][:3]])}
+                    </p>
+                """
+            html += "</div>"
+
+    # ========== POPULATION TRENDS REPORT ==========
+    elif config.report_type == "POPULATION_TRENDS":
+        if 'trends_data' not in report_data or not report_data.get('trends_data'):
+            html += f"""
+            <div class="section">
+                <h2>Population Trends</h2>
+                <div class="summary">
+                    <p style="color: #666; font-style: italic;">No trend data found for the selected date range ({report_data['date_range']}).</p>
+                    <p style="color: #666; font-size: 0.9em;">Please adjust the date range or ensure census observations have been recorded.</p>
+                </div>
+            </div>
+            """
+        elif 'trends_data' in report_data:
+            html += f"""
+        <div class="section">
+                <h2>Population Trends</h2>
+            <div class="summary">
+                    <div class="summary-item">
+                        <strong>Species Analyzed</strong>
+                        <span class="count">{report_data['trends_count']}</span>
+                    </div>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Species</th>
+                            <th>Scientific Name</th>
+                            <th>Trend Direction</th>
+                            <th>Trend %</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+        """
+        for trend in report_data['trends_data']:
+            trend_class = f"trend-{trend['trend_direction'].lower()}"
+            trend_arrow = "↑" if trend['trend_direction'] == "INCREASING" else "↓" if trend['trend_direction'] == "DECREASING" else "→"
+            html += f"""
+                        <tr>
+                            <td><strong>{trend['species_name']}</strong></td>
+                            <td><em>{trend['scientific_name']}</em></td>
+                            <td><span class="{trend_class}">{trend_arrow} {trend['trend_direction']}</span></td>
+                            <td>{trend['trend_percentage']:+.1f}%</td>
+                        </tr>
+            """
+            if trend.get('yearly_trends'):
+                html += f"""
+                        <tr>
+                            <td colspan="4" style="padding-left: 30px; background-color: #f9f9f9;">
+                                <strong>Yearly Data:</strong> {', '.join([f"{y['year']}: {y['total_count']:,}" for y in trend['yearly_trends']])}
+                            </td>
+                        </tr>
+                """
+        html += """
+                    </tbody>
+                </table>
+            </div>
+        """
+
+    # ========== CONSERVATION STATUS REPORT ==========
+    elif config.report_type == "CONSERVATION_STATUS":
+        if 'conservation_data' not in report_data or not report_data.get('conservation_data'):
+            html += f"""
+            <div class="section">
+                <h2>Conservation Status</h2>
+                <div class="summary">
+                    <p style="color: #666; font-style: italic;">No conservation data found for the selected date range ({report_data['date_range']}).</p>
+                    <p style="color: #666; font-size: 0.9em;">Please adjust the date range or ensure census observations have been recorded.</p>
+                </div>
+            </div>
+            """
+        elif 'conservation_data' in report_data:
+            html += f"""
+            <div class="section">
+                <h2>Conservation Status Report</h2>
+                <div class="summary">
+                    <h3 style="margin-top: 0;">Conservation Overview</h3>
+                    <div class="summary-grid">
+                        <div class="summary-item">
+                            <strong>Threatened Species (CR/EN/VU)</strong>
+                            <span class="count">{report_data.get('total_threatened_species', 0)}</span>
+                        </div>
+                        <div class="summary-item">
+                            <strong>Threatened Species Count</strong>
+                            <span class="count">{report_data.get('total_threatened_count', 0):,}</span>
+                        </div>
+                        <div class="summary-item">
+                            <strong>Status Categories</strong>
+                            <span class="count">{report_data['total_status_groups']}</span>
+                        </div>
+                    </div>
+                </div>
+        """
+        for status_group in report_data['conservation_data']:
+            status_badge_class = f"badge-{status_group['status'].lower()}"
+            html += f"""
+                <div class="section" style="border: 1px solid #ddd; padding: 20px; margin: 20px 0; border-radius: 5px;">
+                    <h3>
+                        <span class="badge {status_badge_class}">{status_group['status']}</span>
+                        {status_group['status_display']}
+                    </h3>
+                    <div class="summary-grid">
+                        <div class="summary-item">
+                            <strong>Species Count</strong>
+                            <span class="count">{status_group['species_count']}</span>
+                        </div>
+                        <div class="summary-item">
+                            <strong>Total Birds</strong>
+                            <span class="count">{status_group['total_count']:,}</span>
+                        </div>
+                    </div>
+                    <h4>Species in this Category</h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Species Name</th>
+                                <th>Scientific Name</th>
+                                <th>Total Count</th>
+                                <th>Sites Present</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            """
+            for species in status_group['species_list']:
+                html += f"""
+                            <tr>
+                                <td><strong>{species['name']}</strong></td>
+                                <td><em>{species['scientific_name']}</em></td>
+                                <td>{species['total_count']:,}</td>
+                                <td>{species['sites_count']}</td>
+                            </tr>
+                """
         html += """
                 </tbody>
             </table>
         </div>
         """
 
-    # Census Section
-    if 'census_data' in report_data:
-        html += f"""
-        <div class="section">
-            <h2>Census Observations Summary</h2>
-            <div class="summary">
-                <p><strong>Total Records:</strong> <span class="count">{report_data['total_records']}</span></p>
+    # ========== MONTHLY SUMMARY REPORT ==========
+    elif config.report_type == "MONTHLY_SUMMARY":
+        if 'monthly_summaries' not in report_data or not report_data.get('monthly_summaries'):
+            html += f"""
+            <div class="section">
+                <h2>Monthly Summary</h2>
+                <div class="summary">
+                    <p style="color: #666; font-style: italic;">No monthly data found for the selected date range ({report_data['date_range']}).</p>
+                    <p style="color: #666; font-size: 0.9em;">Please adjust the date range or ensure census observations have been recorded.</p>
+                </div>
             </div>
+            """
+        elif 'monthly_summaries' in report_data:
+            html += f"""
+        <div class="section">
+                <h2>Monthly Summary Report</h2>
+            <div class="summary">
+                    <h3 style="margin-top: 0;">Overall Statistics</h3>
+                    <div class="summary-grid">
+                        <div class="summary-item">
+                            <strong>Months Covered</strong>
+                            <span class="count">{report_data['total_months']}</span>
+            </div>
+                        <div class="summary-item">
+                            <strong>Total Birds Recorded</strong>
+                            <span class="count">{report_data.get('total_all_birds', 0):,}</span>
+                        </div>
+                        <div class="summary-item">
+                            <strong>Average per Month</strong>
+                            <span class="count">{report_data.get('avg_birds_per_month', 0):.0f}</span>
+                        </div>
+                        <div class="summary-item">
+                            <strong>Peak Month</strong>
+                            <span class="count">{report_data.get('peak_month', {}).get('month_name', 'N/A')}</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <h3>Monthly Breakdown</h3>
             <table>
                 <thead>
                     <tr>
-                        <th>Site</th>
-                        <th>Date</th>
-                        <th>Observer</th>
+                        <th>Month</th>
+                        <th>Census Count</th>
                         <th>Total Birds</th>
                         <th>Species Count</th>
+                        <th>Avg Birds per Census</th>
                     </tr>
                 </thead>
                 <tbody>
         """
-        for census in report_data['census_data']:
+        for month_summary in report_data['monthly_summaries']:
+            is_peak = month_summary == report_data.get('peak_month', {})
+            row_style = 'background-color: #fff3cd; font-weight: bold;' if is_peak else ''
             html += f"""
-                    <tr>
-                        <td>{census['site']}</td>
-                        <td>{census['date']}</td>
-                        <td>{census['observer']}</td>
-                        <td>{census['total_birds']}</td>
-                        <td>{census['species_count']}</td>
-                    </tr>
+                        <tr style="{row_style}">
+                            <td><strong>{month_summary['month_name']}</strong></td>
+                            <td>{month_summary['census_count']}</td>
+                            <td>{month_summary['total_birds']:,}</td>
+                            <td>{month_summary['species_count']}</td>
+                            <td>{month_summary['avg_birds_per_census']:.1f}</td>
+                        </tr>
             """
         html += """
                 </tbody>
@@ -623,50 +1187,101 @@ def generate_html_report(report_data, config):
         </div>
         """
 
-    # Personnel Section
-    if 'personnel_data' in report_data:
+    # ========== ANNUAL REVIEW REPORT ==========
+    elif config.report_type == "ANNUAL_REVIEW":
+        year = report_data.get('report_year', 'N/A')
+        yoy_change = report_data.get('year_over_year_change', 0)
+        yoy_class = 'trend-up' if yoy_change > 0 else 'trend-down' if yoy_change < 0 else 'trend-stable'
+        yoy_arrow = "↑" if yoy_change > 0 else "↓" if yoy_change < 0 else "→"
+        
         html += f"""
         <div class="section">
-            <h2>Personnel Summary</h2>
+                <h2>Annual Review Report - {year}</h2>
             <div class="summary">
-                <p><strong>Total Personnel:</strong> <span class="count">{report_data['personnel_count']}</span></p>
-            </div>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Employee ID</th>
-                        <th>Name</th>
-                        <th>Role</th>
-                        <th>Census Observations</th>
-                        <th>Species Observations</th>
-                    </tr>
-                </thead>
-                <tbody>
+                    <h3 style="margin-top: 0;">Year {year} Summary</h3>
+                    <div class="summary-grid">
+                        <div class="summary-item">
+                            <strong>Total Birds Recorded</strong>
+                            <span class="count">{report_data.get('total_birds', 0):,}</span>
+                        </div>
+                        <div class="summary-item">
+                            <strong>Total Species</strong>
+                            <span class="count">{report_data.get('total_species', 0)}</span>
+                        </div>
+                        <div class="summary-item">
+                            <strong>Total Census Records</strong>
+                            <span class="count">{report_data.get('total_census', 0)}</span>
+                        </div>
+                        <div class="summary-item">
+                            <strong>Year-over-Year Change</strong>
+                            <span class="count {yoy_class}">{yoy_arrow} {abs(yoy_change):.1f}%</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <h3>Top 10 Species in {year}</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Rank</th>
+                            <th>Species Name</th>
+                            <th>Scientific Name</th>
+                            <th>Total Count</th>
+                        </tr>
+                    </thead>
+                    <tbody>
         """
-        for personnel in report_data['personnel_data']:
+        for idx, species in enumerate(report_data.get('top_species', []), 1):
+            # Handle both species FK and species_name fallback
+            species_name = species.get('species__name') or species.get('species_name') or 'Unknown'
+            scientific_name = species.get('species__scientific_name') or '-'
             html += f"""
-                    <tr>
-                        <td>{personnel['employee_id']}</td>
-                        <td>{personnel['name']}</td>
-                        <td>{personnel['role']}</td>
-                        <td>{personnel['census_observations']}</td>
-                        <td>{personnel['species_observations']}</td>
-                    </tr>
+                        <tr>
+                            <td><strong>#{idx}</strong></td>
+                            <td><strong>{species_name}</strong></td>
+                            <td><em>{scientific_name}</em></td>
+                            <td>{species.get('total_count', 0):,}</td>
+                        </tr>
             """
         html += """
-                </tbody>
-            </table>
-        </div>
+                    </tbody>
+                </table>
+                
+                <h3>Monthly Breakdown</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Month</th>
+                            <th>Total Birds</th>
+                            <th>Species Count</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+        """
+        month_names = ['', 'January', 'February', 'March', 'April', 'May', 'June', 
+                      'July', 'August', 'September', 'October', 'November', 'December']
+        for month_data in report_data.get('monthly_breakdown', []):
+            month_name = month_names[month_data['month']] if month_data['month'] <= 12 else f'Month {month_data["month"]}'
+            html += f"""
+                        <tr>
+                            <td><strong>{month_name}</strong></td>
+                            <td>{month_data['total_birds']:,}</td>
+                            <td>{month_data['species_count']}</td>
+                        </tr>
+            """
+        html += """
+                    </tbody>
+                </table>
         """
 
+
     html += f"""
-        <div class="section">
-            <h2>Report Generation Information</h2>
-            <div class="summary">
+            <div class="footer">
                 <p><strong>Report Type:</strong> {config.get_report_type_display()}</p>
                 <p><strong>Generated By:</strong> {report_data['generated_by'].get_full_name() or report_data['generated_by'].employee_id}</p>
-                <p><strong>Generation Date:</strong> {report_data['generated_at'].strftime('%Y-%m-%d %H:%M')}</p>
+                <p><strong>Generation Date:</strong> {report_data['generated_at'].strftime('%B %d, %Y at %I:%M %p')}</p>
                 <p><strong>Output Format:</strong> {config.output_format}</p>
+                <p style="margin-top: 20px; color: #999;">AVICAST Wildlife Monitoring & Analytics Platform - Local Deployment</p>
             </div>
         </div>
     </body>

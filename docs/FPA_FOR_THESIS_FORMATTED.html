@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>AVITRACK - Function Point Analysis (FPA)</title>
+    <style>
+        body {
+            font-family: 'Times New Roman', Times, serif;
+            font-size: 10pt;
+            line-height: 1.15;
+            margin: 2cm;
+            color: #000000;
+        }
+        
+        h1 {
+            font-size: 14pt;
+            font-weight: bold;
+            text-align: center;
+            margin-top: 0;
+            margin-bottom: 6pt;
+            line-height: 1.2;
+        }
+        
+        h2 {
+            font-size: 12pt;
+            font-weight: bold;
+            margin-top: 9pt;
+            margin-bottom: 6pt;
+            line-height: 1.2;
+        }
+        
+        h3 {
+            font-size: 11pt;
+            font-weight: bold;
+            margin-top: 6pt;
+            margin-bottom: 3pt;
+            line-height: 1.2;
+        }
+        
+        p {
+            font-size: 10pt;
+            text-align: justify;
+            margin-top: 0;
+            margin-bottom: 3pt;
+            line-height: 1.2;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 10pt;
+            margin: 0;
+            page-break-inside: avoid;
+            line-height: 1.0;
+        }
+        
+        table th {
+            background-color: #f0f0f0;
+            border: 1px solid #000000;
+            padding: 2pt 3pt;
+            text-align: center;
+            font-weight: bold;
+            font-size: 10pt;
+            line-height: 1.0;
+            margin: 0;
+        }
+        
+        table td {
+            border: 1px solid #000000;
+            padding: 2pt 3pt;
+            text-align: left;
+            font-size: 10pt;
+            line-height: 1.0;
+            margin: 0;
+        }
+        
+        table td:not(:first-child) {
+            text-align: center;
+        }
+        
+        .subtotal-row {
+            font-weight: bold;
+            background-color: #e8e8e8;
+        }
+        
+        .category-row {
+            font-weight: bold;
+            background-color: #f5f5f5;
+            line-height: 1.0;
+        }
+        
+        .category-row td {
+            padding: 2pt 3pt;
+        }
+        
+        ul, ol {
+            font-size: 10pt;
+            margin-left: 20pt;
+            margin-top: 0;
+            margin-bottom: 3pt;
+            line-height: 1.2;
+        }
+        
+        li {
+            margin-top: 0;
+            margin-bottom: 0;
+            line-height: 1.2;
+        }
+        
+        hr {
+            border: none;
+            border-top: 1px solid #000000;
+            margin: 6pt 0;
+        }
+        
+        .metadata {
+            font-size: 10pt;
+            margin-top: 0;
+            margin-bottom: 6pt;
+            line-height: 1.2;
+        }
+        
+        .metadata p {
+            margin-top: 0;
+            margin-bottom: 2pt;
+        }
+        
+        .metadata strong {
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<h1>AVITRACK - Function Point Analysis (FPA)</h1>
+
+<div class="metadata">
+    <p><strong>Project:</strong> AVITRACK Wildlife Monitoring Platform</p>
+    <p><strong>Version:</strong> 1.0</p>
+    <p><strong>Date:</strong> January 2025</p>
+    <p><strong>Purpose:</strong> Comprehensive effort estimation based on Function Point Analysis methodology</p>
+</div>
+
+<hr>
+
+<h2>Executive Summary</h2>
+
+<p>This document provides a detailed Function Point Analysis (FPA) for the AVITRACK platform, breaking down all system functionalities across project phases. The analysis categorizes features into Input Requirements, Output Requirements, Internal Files/Tables, Inquiry Requirements, and Interfacing/Data Communication.</p>
+
+<p><strong>Total Estimated Effort:</strong> 1,140 man-days</p>
+<p><strong>Technology Stack:</strong> Django 4.2.23, PostgreSQL/SQLite, YOLO/Ultralytics AI, Plotly</p>
+
+<hr>
+
+<h2>Function Point Analysis Breakdown</h2>
+
+<h3>1. INPUT REQUIREMENTS</h3>
+
+<p>Input functions capture data from users or external systems.</p>
+
+<table>
+    <thead>
+        <tr>
+            <th>Functions</th>
+            <th>Requirements Planning (PM, SA, P)</th>
+            <th>System Design (SA, ASA)</th>
+            <th>Implementation (P, AP)</th>
+            <th>Testing (ASA, AP)</th>
+            <th>Deployment (PM, P)</th>
+            <th>Maintenance (PM, P)</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr class="category-row"><td colspan="7"><strong>User Management</strong></td></tr>
+        <tr><td>Login Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>User Registration Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>User Edit/Update Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Password Reset Request Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Password Reset Approval Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Role Permission Configuration</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Species Management</strong></td></tr>
+        <tr><td>Species Creation Form</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Species Edit Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Species Archive Form</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Species Image Upload</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Family Management</strong></td></tr>
+        <tr><td>Bird Family Creation Form</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Bird Family Edit Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Family Category Configuration</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Site Management</strong></td></tr>
+        <tr><td>Site Creation Form</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Site Edit Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Site Coordinates Update</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Site Image Upload</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Census Year Creation Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Census Month Creation Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Census Record Creation Form</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Census Observation Form</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Batch Observation Creation</td><td>1</td><td>2</td><td>4</td><td>2</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Image Processing</strong></td></tr>
+        <tr><td>Image Upload Form (Multi-file)</td><td>1</td><td>2</td><td>4</td><td>2</td><td>1</td><td>2</td></tr>
+        <tr><td>Processing Result Review Form</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Processing Result Override Form</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Census Allocation Form</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Model Selection Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Analytics</strong></td></tr>
+        <tr><td>Report Configuration Form</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Report Parameter Selection</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>DOCX Template Mapper</td><td>1</td><td>3</td><td>4</td><td>2</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Weather</strong></td></tr>
+        <tr><td>Weather Forecast Request Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Field Work Schedule Creation</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Weather Alert Configuration</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Admin System</strong></td></tr>
+        <tr><td>System Configuration Form</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Admin Notification Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>User Permission Override Form</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Data Request Approval Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Data Import/Export</strong></td></tr>
+        <tr><td>Census Data Import Form</td><td>1</td><td>2</td><td>4</td><td>2</td><td>1</td><td>2</td></tr>
+        <tr><td>Import Preview Review</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Export Configuration Form</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="subtotal-row"><td><strong>INPUT SUBTOTAL</strong></td><td><strong>29</strong></td><td><strong>38</strong></td><td><strong>66</strong></td><td><strong>28</strong></td><td><strong>25</strong></td><td><strong>48</strong></td></tr>
+    </tbody>
+</table>
+
+<hr>
+
+<h3>2. OUTPUT REQUIREMENTS</h3>
+
+<p>Output functions present data to users in various formats.</p>
+
+<table>
+    <thead>
+        <tr>
+            <th>Functions</th>
+            <th>Requirements Planning (PM, SA, P)</th>
+            <th>System Design (SA, ASA)</th>
+            <th>Implementation (P, AP)</th>
+            <th>Testing (ASA, AP)</th>
+            <th>Deployment (PM, P)</th>
+            <th>Maintenance (PM, P)</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr class="category-row"><td colspan="7"><strong>User Management</strong></td></tr>
+        <tr><td>User List Report</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>User Activity Log</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>User Dashboard</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Admin Dashboard</td><td>1</td><td>2</td><td>4</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Species Management</strong></td></tr>
+        <tr><td>Species List Report</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Species Detail View</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Species Census Statistics</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Family Management</strong></td></tr>
+        <tr><td>Family List Report</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Family Species Breakdown</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Site Management</strong></td></tr>
+        <tr><td>Site List Report</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Site Detail View</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Site Map Visualization</td><td>1</td><td>3</td><td>4</td><td>2</td><td>1</td><td>2</td></tr>
+        <tr><td>Census Records List</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Census Detail View</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Census Totals Report</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Family-Grouped Totals</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Species Breakdown Report</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Analytics Dashboard</strong></td></tr>
+        <tr><td>Main Analytics Dashboard</td><td>1</td><td>3</td><td>5</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr><td>Species Analytics View</td><td>1</td><td>2</td><td>4</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Site Analytics View</td><td>1</td><td>2</td><td>4</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Census Records View</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Population Trends View</td><td>1</td><td>3</td><td>5</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr><td>Annual Trends Report</td><td>1</td><td>3</td><td>5</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Report Generation</strong></td></tr>
+        <tr><td>PDF Report Generation</td><td>1</td><td>3</td><td>6</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr><td>Excel Report Export</td><td>1</td><td>2</td><td>4</td><td>2</td><td>1</td><td>2</td></tr>
+        <tr><td>CSV Data Export</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>DOCX Report Generation</td><td>1</td><td>3</td><td>5</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr><td>Comprehensive Census Report</td><td>1</td><td>3</td><td>6</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr><td>Site-Specific Report</td><td>1</td><td>2</td><td>4</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Species Diversity Analysis</td><td>1</td><td>3</td><td>5</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr><td>Population Trends Report</td><td>1</td><td>3</td><td>5</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr><td>Seasonal Activity Report</td><td>1</td><td>3</td><td>5</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr><td>Generated Report History</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Image Processing</strong></td></tr>
+        <tr><td>Image Processing Dashboard</td><td>1</td><td>2</td><td>4</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Image Upload List View</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Processing Results Review</td><td>1</td><td>3</td><td>5</td><td>2</td><td>1</td><td>2</td></tr>
+        <tr><td>Image with Bounding Box Display</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Allocation History View</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Processing Result Detail</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Weather Forecasting</strong></td></tr>
+        <tr><td>Weather Dashboard</td><td>1</td><td>2</td><td>4</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Weather Forecast Display</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Weather Alerts View</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Field Work Schedule View</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Field Work Optimization Report</td><td>1</td><td>2</td><td>4</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Data Export</strong></td></tr>
+        <tr><td>Census Data Export (Excel)</td><td>1</td><td>2</td><td>4</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Census Data Export (CSV)</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Census Data Export (JSON)</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Import Template Download</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="subtotal-row"><td><strong>OUTPUT SUBTOTAL</strong></td><td><strong>35</strong></td><td><strong>58</strong></td><td><strong>110</strong></td><td><strong>38</strong></td><td><strong>26</strong></td><td><strong>61</strong></td></tr>
+    </tbody>
+</table>
+
+<hr>
+
+<h3>3. INTERNAL FILES/TABLES</h3>
+
+<p>Internal logical files maintained by the system.</p>
+
+<table>
+    <thead>
+        <tr>
+            <th>Functions</th>
+            <th>Requirements Planning (PM, SA, P)</th>
+            <th>System Design (SA, ASA)</th>
+            <th>Implementation (P, AP)</th>
+            <th>Testing (ASA, AP)</th>
+            <th>Deployment (PM, P)</th>
+            <th>Maintenance (PM, P)</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr class="category-row"><td colspan="7"><strong>User Management</strong></td></tr>
+        <tr><td>users (User model)</td><td>1</td><td>1</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>UserActivity (audit log)</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>AdminActivity (admin log)</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>PasswordResetRequest</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>UserPermission</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Species Management</strong></td></tr>
+        <tr><td>Species</td><td>1</td><td>1</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>BirdFamily</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>DataRequest</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Site Management</strong></td></tr>
+        <tr><td>Site</td><td>1</td><td>1</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>CensusYear</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>CensusMonth</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Census</td><td>1</td><td>1</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>CensusObservation</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>AllocationHistory</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Image Processing</strong></td></tr>
+        <tr><td>ImageUpload</td><td>1</td><td>1</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>ProcessingResult</td><td>1</td><td>2</td><td>4</td><td>2</td><td>1</td><td>2</td></tr>
+        <tr><td>ModelSelection</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Analytics</strong></td></tr>
+        <tr><td>GeneratedReport</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>ReportConfiguration</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>PopulationTrend</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>SpeciesAnalytics</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Weather</strong></td></tr>
+        <tr><td>WeatherForecast</td><td>1</td><td>1</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>WeatherAlert</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>FieldWorkSchedule</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Admin System</strong></td></tr>
+        <tr><td>SystemConfiguration</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>AdminNotification</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>RolePermission</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="subtotal-row"><td><strong>INTERNAL FILES SUBTOTAL</strong></td><td><strong>24</strong></td><td><strong>22</strong></td><td><strong>48</strong></td><td><strong>22</strong></td><td><strong>20</strong></td><td><strong>44</strong></td></tr>
+    </tbody>
+</table>
+
+<hr>
+
+<h3>4. INQUIRY REQUIREMENTS</h3>
+
+<p>Query functions that retrieve and display specific data without maintaining internal files.</p>
+
+<table>
+    <thead>
+        <tr>
+            <th>Functions</th>
+            <th>Requirements Planning (PM, SA, P)</th>
+            <th>System Design (SA, ASA)</th>
+            <th>Implementation (P, AP)</th>
+            <th>Testing (ASA, AP)</th>
+            <th>Deployment (PM, P)</th>
+            <th>Maintenance (PM, P)</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr class="category-row"><td colspan="7"><strong>User Management</strong></td></tr>
+        <tr><td>Query Users by Role</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Users by Status</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query User Activity</td><td>1</td><td>1</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Search Users</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Species Management</strong></td></tr>
+        <tr><td>Query Species by Family</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Species by IUCN Status</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Species by Name</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Species Census Data</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Search Species</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Family Management</strong></td></tr>
+        <tr><td>Query Families by Category</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Species Count per Family</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Site Management</strong></td></tr>
+        <tr><td>Query Sites by Type</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Sites by Status</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Census by Date Range</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Census by Site</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Observations by Species</td><td>1</td><td>1</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Family Totals for Site</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Search Sites</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Image Processing</strong></td></tr>
+        <tr><td>Query Images by Workflow Stage</td><td>1</td><td>1</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Processing Results by Status</td><td>1</td><td>1</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Results by Species</td><td>1</td><td>1</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Results by Date Range</td><td>1</td><td>1</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Allocation History</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Analytics</strong></td></tr>
+        <tr><td>Query Population Trends</td><td>1</td><td>3</td><td>4</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr><td>Query Species Statistics</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Site Statistics</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Census Statistics</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Annual Trends</td><td>1</td><td>3</td><td>4</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Weather</strong></td></tr>
+        <tr><td>Query Weather Forecasts</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Weather Alerts</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Query Field Work Schedules</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="subtotal-row"><td><strong>INQUIRY SUBTOTAL</strong></td><td><strong>28</strong></td><td><strong>28</strong></td><td><strong>54</strong></td><td><strong>22</strong></td><td><strong>18</strong></td><td><strong>44</strong></td></tr>
+    </tbody>
+</table>
+
+<hr>
+
+<h3>5. INTERFACING AND DATA COMMUNICATION</h3>
+
+<p>Functions that communicate with external systems or handle data exchange.</p>
+
+<table>
+    <thead>
+        <tr>
+            <th>Functions</th>
+            <th>Requirements Planning (PM, SA, P)</th>
+            <th>System Design (SA, ASA)</th>
+            <th>Implementation (P, AP)</th>
+            <th>Testing (ASA, AP)</th>
+            <th>Deployment (PM, P)</th>
+            <th>Maintenance (PM, P)</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr class="category-row"><td colspan="7"><strong>API Endpoints</strong></td></tr>
+        <tr><td>RESTful API Base Structure</td><td>1</td><td>2</td><td>4</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr><td>User Management API</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Species Management API</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Site Management API</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Census Data API</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Image Processing API</td><td>1</td><td>2</td><td>4</td><td>2</td><td>1</td><td>2</td></tr>
+        <tr><td>Analytics API</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Weather API</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Data Import/Export</strong></td></tr>
+        <tr><td>Excel Import Handler</td><td>1</td><td>2</td><td>4</td><td>2</td><td>1</td><td>2</td></tr>
+        <tr><td>CSV Import Handler</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>JSON Import Handler</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Excel Export Handler</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>CSV Export Handler</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>JSON Export Handler</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Import Template Generator</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>AI/ML Integration</strong></td></tr>
+        <tr><td>YOLO Model Integration</td><td>1</td><td>3</td><td>5</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr><td>Bird Detection Service</td><td>1</td><td>3</td><td>5</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr><td>Model Selection Service</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Image Processing Pipeline</td><td>1</td><td>3</td><td>5</td><td>2</td><td>1</td><td>3</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Weather Integration</strong></td></tr>
+        <tr><td>Weather Data Fetching</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Field Work Optimization Service</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Weather Alert Service</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>Database Management</strong></td></tr>
+        <tr><td>Database Backup Service</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Database Restore Service</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Database Optimization</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="category-row"><td colspan="7"><strong>AJAX/Real-time Updates</strong></td></tr>
+        <tr><td>Site Coordinates Update (AJAX)</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Census Observations API (AJAX)</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Site Map Data API</td><td>1</td><td>2</td><td>3</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Family Totals API</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr><td>Result Data API</td><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+        <tr class="subtotal-row"><td><strong>INTERFACING SUBTOTAL</strong></td><td><strong>25</strong></td><td><strong>35</strong></td><td><strong>58</strong></td><td><strong>25</strong></td><td><strong>19</strong></td><td><strong>42</strong></td></tr>
+    </tbody>
+</table>
+
+<hr>
+
+<h2>TOTAL MAN-DAY SUMMARY</h2>
+
+<table>
+    <thead>
+        <tr>
+            <th>Phase</th>
+            <th>Man-Days</th>
+            <th>Percentage</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr><td><strong>Requirements Planning</strong></td><td>141</td><td>15.5%</td></tr>
+        <tr><td><strong>System Design</strong></td><td>181</td><td>19.9%</td></tr>
+        <tr><td><strong>Implementation</strong></td><td>336</td><td>37.0%</td></tr>
+        <tr><td><strong>Testing</strong></td><td>135</td><td>14.9%</td></tr>
+        <tr><td><strong>Deployment</strong></td><td>108</td><td>11.9%</td></tr>
+        <tr><td><strong>Maintenance</strong></td><td>239</td><td>26.3%</td></tr>
+        <tr class="subtotal-row"><td><strong>TOTAL</strong></td><td><strong>1,140</strong></td><td><strong>100%</strong></td></tr>
+    </tbody>
+</table>
+
+<hr>
+
+<hr>
+
+<h2>Key Features</h2>
+
+<p>The system includes 10 core modules: User Management (authentication, role-based access), Species Management (bird species with IUCN status), Family Management (taxonomic organization), Site Management (hierarchical census data), Analytics Dashboard (data visualization), Image Processing (AI-powered bird detection), Weather Forecasting (field work optimization), Data Import/Export (Excel/CSV/JSON), Report Generation (PDF/Excel/DOCX), and Admin System (configuration and notifications).</p>
+
+<hr>
+
+<h2>Assumptions</h2>
+
+<p><strong>Team Composition:</strong> Project Manager (PM), System Analyst (SA), Assistant System Analyst (ASA), Programmer (P), Assistant Programmer (AP)</p>
+
+<p><strong>Key Considerations:</strong> AI/ML integration (YOLO models) adds complexity; Django framework accelerates development; Role-based access control requires security testing; Multi-format report generation increases implementation time.</p>
+
+<hr>
+
+<h2>Recommendations</h2>
+
+<ol>
+    <li><strong>Phase 1 Priority</strong>: Core functionality (User, Species, Site Management)</li>
+    <li><strong>Phase 2 Priority</strong>: Analytics and Reporting</li>
+    <li><strong>Phase 3 Priority</strong>: Image Processing and AI Integration</li>
+    <li><strong>Phase 4 Priority</strong>: Weather Integration</li>
+</ol>
+
+<p><strong>Estimated Timeline:</strong></p>
+<ul>
+    <li>Phase 1: 3-4 months</li>
+    <li>Phase 2: 2-3 months</li>
+    <li>Phase 3: 3-4 months</li>
+    <li>Phase 4: 1-2 months</li>
+    <li><strong>Total: 9-13 months</strong> (with 2-3 developers)</li>
+</ul>
+
+<hr>
+
+<p><strong>Document Version:</strong> 1.0</p>
+<p><strong>Last Updated:</strong> January 2025</p>
+<p><strong>Next Review:</strong> Upon feature changes or significant updates</p>
+
+</body>
+</html>
+
+
+
