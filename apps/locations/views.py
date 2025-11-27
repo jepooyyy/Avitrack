@@ -16,6 +16,7 @@ from django.views.decorators.http import require_http_methods
 from .forms import SiteForm, CensusYearForm, CensusMonthForm, CensusForm, CensusObservationForm, BatchObservationForm
 from .models import Site, CensusYear, CensusMonth, Census, CensusObservation
 from apps.common.permissions import permission_required
+from apps.users.models import UserActivity
 
 
 @login_required
@@ -88,6 +89,23 @@ def site_create(request):
             site = form.save(commit=False)
             site.created_by = request.user
             site.save()
+            
+            # Log activity
+            UserActivity.log_activity(
+                user=request.user,
+                activity_type=UserActivity.ActivityType.SITE_ADDED,
+                description=f"Created new site: {site.name} ({site.site_type})",
+                ip_address=request.META.get('REMOTE_ADDR'),
+                user_agent=request.META.get('HTTP_USER_AGENT', ''),
+                metadata={
+                    'site_id': str(site.id),
+                    'site_name': site.name,
+                    'site_type': site.site_type,
+                    'status': site.status,
+                    'coordinates': site.coordinates,
+                }
+            )
+            
             messages.success(request, f"Site '{site.name}' created successfully!")
             return redirect("locations:site_detail", site_id=site.id)
     else:
@@ -101,6 +119,7 @@ def site_create(request):
 
 
 @login_required
+@permission_required('can_add_sites')
 def site_map(request, site_id):
     """View site location on map with census data overlay"""
     site = get_object_or_404(Site, id=site_id)
@@ -116,6 +135,7 @@ def site_map(request, site_id):
 
 
 @login_required
+@permission_required('can_add_sites')
 def site_detail(request, site_id):
     """View site details and its census years"""
     site = get_object_or_404(Site, id=site_id)
@@ -165,9 +185,37 @@ def site_edit(request, site_id):
     site = get_object_or_404(Site, id=site_id)
 
     if request.method == "POST":
+        # Store old values for logging
+        old_name = site.name
+        old_type = site.site_type
+        old_status = site.status
+        
         form = SiteForm(request.POST, request.FILES, instance=site)
         if form.is_valid():
-            form.save()
+            site = form.save()
+            
+            # Log activity
+            UserActivity.log_activity(
+                user=request.user,
+                activity_type=UserActivity.ActivityType.SITE_UPDATED,
+                description=f"Updated site: {site.name} ({site.site_type})",
+                ip_address=request.META.get('REMOTE_ADDR'),
+                user_agent=request.META.get('HTTP_USER_AGENT', ''),
+                metadata={
+                    'site_id': str(site.id),
+                    'old_values': {
+                        'name': old_name,
+                        'site_type': old_type,
+                        'status': old_status,
+                    },
+                    'new_values': {
+                        'name': site.name,
+                        'site_type': site.site_type,
+                        'status': site.status,
+                    }
+                }
+            )
+            
             messages.success(request, f"Site '{site.name}' updated successfully!")
             return redirect("locations:site_detail", site_id=site.id)
     else:
@@ -182,31 +230,86 @@ def site_edit(request, site_id):
 
 
 @login_required
+@permission_required('can_add_sites')
 def site_delete(request, site_id):
     """Delete a site"""
     site = get_object_or_404(Site, id=site_id)
 
     if request.method == "POST":
+        # Check if site has related census data
+        census_years_count = CensusYear.objects.filter(site=site).count()
+        if census_years_count > 0:
+            messages.error(
+                request,
+                f'Cannot delete "{site.name}" because it has {census_years_count} census year(s) with data. '
+                f'Please archive the site instead to preserve historical data.'
+            )
+            return redirect("locations:site_detail", site_id=site.id)
+        
         site_name = site.name
+        site_type = site.site_type
+        
+        # Log activity before deletion
+        UserActivity.log_activity(
+            user=request.user,
+            activity_type=UserActivity.ActivityType.ADMIN_ACTION,
+            description=f"Deleted site: {site_name} ({site_type})",
+            ip_address=request.META.get('REMOTE_ADDR'),
+            user_agent=request.META.get('HTTP_USER_AGENT', ''),
+            metadata={
+                'site_id': str(site.id),
+                'site_name': site_name,
+                'site_type': site_type,
+                'action': 'permanent_deletion',
+                'warning': 'Site had no census data - safe to delete'
+            }
+        )
+        
         site.delete()
         messages.success(request, f"Site '{site_name}' deleted successfully!")
         return redirect("locations:dashboard")
 
+    # Get related data count for confirmation page
+    census_years_count = CensusYear.objects.filter(site=site).count()
+    
     context = {
         "site": site,
         "title": f"Delete Site: {site.name}",
+        "census_years_count": census_years_count,
     }
     return render(request, "locations/site_confirm_delete.html", context)
 
 
 @login_required
+@permission_required('can_add_sites')
 def site_archive(request, site_id):
     """Archive a site"""
     site = get_object_or_404(Site, id=site_id)
     
     if request.method == "POST":
+        site_name = site.name
+        site_type = site.site_type
+        census_years_count = CensusYear.objects.filter(site=site).count()
+        
         site.archive(user=request.user)
-        messages.success(request, f"Site '{site.name}' archived successfully!")
+        
+        # Log activity
+        UserActivity.log_activity(
+            user=request.user,
+            activity_type=UserActivity.ActivityType.ADMIN_ACTION,
+            description=f"Archived site: {site_name} ({site_type})",
+            ip_address=request.META.get('REMOTE_ADDR'),
+            user_agent=request.META.get('HTTP_USER_AGENT', ''),
+            metadata={
+                'site_id': str(site.id),
+                'site_name': site_name,
+                'site_type': site_type,
+                'action': 'archive',
+                'census_years_count': census_years_count,
+            }
+        )
+        
+        messages.success(request, f"Site '{site_name}' archived successfully!")
         return redirect("locations:dashboard")
     
     context = {
@@ -217,13 +320,33 @@ def site_archive(request, site_id):
 
 
 @login_required
+@permission_required('can_add_sites')
 def site_restore(request, site_id):
     """Restore an archived site"""
     site = get_object_or_404(Site, id=site_id)
     
     if request.method == "POST":
+        site_name = site.name
+        site_type = site.site_type
+        
         site.restore()
-        messages.success(request, f"Site '{site.name}' restored successfully!")
+        
+        # Log activity
+        UserActivity.log_activity(
+            user=request.user,
+            activity_type=UserActivity.ActivityType.SITE_UPDATED,
+            description=f"Restored archived site: {site_name} ({site_type})",
+            ip_address=request.META.get('REMOTE_ADDR'),
+            user_agent=request.META.get('HTTP_USER_AGENT', ''),
+            metadata={
+                'site_id': str(site.id),
+                'site_name': site_name,
+                'site_type': site_type,
+                'action': 'restore_from_archive',
+            }
+        )
+        
+        messages.success(request, f"Site '{site_name}' restored successfully!")
         return redirect("locations:dashboard")
     
     # If GET request, redirect to dashboard
@@ -231,6 +354,7 @@ def site_restore(request, site_id):
 
 
 @login_required
+@permission_required('can_add_sites')
 def site_archived_list(request):
     """Display list of archived sites"""
     # Get view type parameter (card or list)
