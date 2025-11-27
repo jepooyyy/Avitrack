@@ -475,7 +475,7 @@
                                 <div class="field-value">
                                     <input 
                                         type="text" 
-                                        name="{% if field.type == 'bird_count' %}bird_count_{{ field.field_key|slice:'5:' }}{% else %}{{ field.field_key }}{% endif %}"
+                                        name="{{ field.field_key }}"
                                         value="{{ field.value }}"
                                         placeholder="-"
                                         data-original-value="{{ field.value }}"

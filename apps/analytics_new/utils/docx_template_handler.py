@@ -43,21 +43,62 @@ class DocxTemplateHandler:
 
     def fill_site_details(self, doc: Document, site_data: Dict) -> None:
         """Fill site details in Table 1"""
-        if len(doc.tables) == 0:
-            return
+        import logging
+        logger = logging.getLogger(__name__)
         
-        table1 = doc.tables[0]
+        # Validate template structure before proceeding
+        if len(doc.tables) == 0:
+            logger.error("DOCX template has no tables. Cannot fill site details.")
+            raise ValueError("DOCX template structure invalid: no tables found")
+        
+        table_index = 0  # Use Table 1 (0-based index)
+        if table_index >= len(doc.tables):
+            logger.error(f"DOCX template has only {len(doc.tables)} table(s), but trying to access table index {table_index}")
+            raise ValueError(f"DOCX template structure invalid: table index {table_index} does not exist")
+        
+        table1 = doc.tables[table_index]
+        max_rows = len(table1.rows)
+        
+        # Validate table structure upfront
+        if max_rows == 0:
+            logger.error("Table 1 has no rows. Cannot fill site details.")
+            raise ValueError("DOCX template structure invalid: Table 1 has no rows")
 
-        # Helper function to safely fill a cell
+        # Helper function to safely fill a cell with validation
         def safe_fill_cell(field_key):
-            if field_key in site_data:
-                row, col = self.SITE_FIELD_MAPPINGS[field_key]["row"], self.SITE_FIELD_MAPPINGS[field_key]["col"]
-                # Bounds checking: row and col are 1-based, convert to 0-based indices
-                # Valid range: 1 <= row <= len(table1.rows), 1 <= col <= len(cells)
-                if 1 <= row <= len(table1.rows):
-                    row_obj = table1.rows[row - 1]
-                    if 1 <= col <= len(row_obj.cells):
-                        row_obj.cells[col - 1].text = str(site_data[field_key])
+            if field_key not in site_data:
+                return  # Skip if field not in data
+            
+            if field_key not in self.SITE_FIELD_MAPPINGS:
+                logger.warning(f"Field '{field_key}' not found in SITE_FIELD_MAPPINGS. Skipping.")
+                return
+            
+            mapping = self.SITE_FIELD_MAPPINGS[field_key]
+            table_idx = mapping.get("table", 0)
+            row = mapping.get("row")
+            col = mapping.get("col")
+            
+            # Validate table index
+            if table_idx >= len(doc.tables):
+                logger.error(f"Invalid table index {table_idx} for field '{field_key}'. Template has only {len(doc.tables)} table(s).")
+                raise ValueError(f"DOCX template structure invalid: table index {table_idx} for field '{field_key}' does not exist")
+            
+            target_table = doc.tables[table_idx]
+            
+            # Validate row index (row is 1-based in mappings, convert to 0-based)
+            if row < 1 or row > len(target_table.rows):
+                logger.error(f"Invalid row index {row} for field '{field_key}'. Table {table_idx} has {len(target_table.rows)} row(s).")
+                raise ValueError(f"DOCX template structure invalid: row {row} for field '{field_key}' is out of bounds (table has {len(target_table.rows)} rows)")
+            
+            row_obj = target_table.rows[row - 1]  # Convert to 0-based index
+            
+            # Validate column index (col is 1-based in mappings, convert to 0-based)
+            if col < 1 or col > len(row_obj.cells):
+                logger.error(f"Invalid column index {col} for field '{field_key}'. Row {row} has {len(row_obj.cells)} cell(s).")
+                raise ValueError(f"DOCX template structure invalid: column {col} for field '{field_key}' is out of bounds (row has {len(row_obj.cells)} cells)")
+            
+            # All validations passed - safely fill the cell
+            row_obj.cells[col - 1].text = str(site_data[field_key])
 
         # Fill all fields safely using consistent helper function
         safe_fill_cell("site_name")
