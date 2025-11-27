@@ -305,10 +305,49 @@
                                     <strong>Total Alerts:</strong> {{ day_summary.alerts|length }} active alerts for this day
                                 </div>
                                 
-                                <!-- Show first alert description as summary -->
+                                <!-- Show alert summaries (cleaner than raw descriptions) -->
                                 {% if day_summary.alerts %}
-                                <div class="small text-muted" style="white-space: pre-line; line-height: 1.4;">
-                                    {{ day_summary.alerts.0.description|truncatechars:200 }}
+                                <div class="alert-summary-list">
+                                    {% for alert in day_summary.alerts|slice:":3" %}
+                                    <div class="mb-2 pb-2 {% if not forloop.last %}border-bottom{% endif %}">
+                                        <div class="d-flex justify-content-between align-items-start">
+                                            <div class="flex-grow-1">
+                                                <strong class="small d-block mb-1">{{ alert.title }}</strong>
+                                                <div class="text-muted" style="font-size: 0.85rem;">
+                                                    {% if alert.valid_from.time %}
+                                                        <i class="fas fa-clock me-1"></i>{{ alert.valid_from|time:"H:i" }}
+                                                    {% endif %}
+                                                    {% if alert.sites.all %}
+                                                        <span class="ms-2">
+                                                            <i class="fas fa-map-marker-alt me-1"></i>
+                                                            {% for site in alert.sites.all %}{{ site.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                                        </span>
+                                                    {% endif %}
+                                                </div>
+                                                <!-- Show alert type and severity only -->
+                                                <div class="mt-1">
+                                                    <span class="badge bg-secondary badge-sm">{{ alert.get_alert_type_display }}</span>
+                                                    <span class="badge bg-{% if alert.severity == 'CRITICAL' %}danger{% elif alert.severity == 'HIGH' %}warning{% elif alert.severity == 'MEDIUM' %}info{% else %}success{% endif %} badge-sm">
+                                                        {{ alert.get_severity_display }}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    {% endfor %}
+                                    {% if day_summary.alerts|length > 3 %}
+                                    <div class="text-center mt-2">
+                                        <a href="{% url 'weather:alerts' %}?status=ACTIVE" class="btn btn-sm btn-outline-primary">
+                                            <i class="fas fa-exclamation-triangle me-1"></i>View All {{ day_summary.alerts|length }} Alerts
+                                        </a>
+                                    </div>
+                                    {% else %}
+                                    <div class="text-center mt-2">
+                                        <a href="{% url 'weather:alerts' %}?status=ACTIVE" class="btn btn-sm btn-outline-primary">
+                                            <i class="fas fa-info-circle me-1"></i>View Full Details
+                                        </a>
+                                    </div>
+                                    {% endif %}
                                 </div>
                                 {% endif %}
                             </div>

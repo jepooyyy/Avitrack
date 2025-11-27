@@ -165,16 +165,18 @@ def fetch_weather(request):
             alert_service = get_fieldwork_alert_service()
             alerts_created = alert_service.create_fieldwork_alerts(site, forecast_items)
             
-            # Clean up expired alerts
+            # Clean up expired and nighttime alerts
             expired_count = alert_service.cleanup_expired_alerts()
+            nighttime_count = alert_service.cleanup_nighttime_alerts()
 
             return JsonResponse(
                 {
                     "success": True,
-                    "message": f"Weather data fetched successfully from {api_source}. Saved {saved_count} forecast records. Created {len(alerts_created)} alerts.",
+                    "message": f"Weather data fetched successfully from {api_source}. Saved {saved_count} forecast records. Created {len(alerts_created)} alerts. Cleaned {expired_count} expired and {nighttime_count} nighttime alerts.",
                     "data": weather_data,
                     "alerts_created": len(alerts_created),
                     "expired_alerts_cleaned": expired_count,
+                    "nighttime_alerts_cleaned": nighttime_count,
                 }
             )
 

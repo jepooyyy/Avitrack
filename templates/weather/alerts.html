@@ -1,68 +1,235 @@
 {% extends 'base.html' %}
+{% load dict_extras %}
 
 {% block title %}Weather Alerts - AVITRACK{% endblock %}
 
 {% block content %}
-<div class="container-fluid">
-    <div class="row">
+{% csrf_token %}
+<div class="container-fluid py-4">
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item">
+                <a href="{% url 'locations:dashboard' %}">Dashboard</a>
+            </li>
+            <li class="breadcrumb-item">
+                <a href="{% url 'weather:dashboard' %}">Weather Dashboard</a>
+            </li>
+            <li class="breadcrumb-item active">Weather Alerts</li>
+        </ol>
+    </nav>
+
+    <!-- Page Header -->
+    <div class="row mb-4">
         <div class="col-12">
-            <h1 class="h3 mb-4">
-                <i class="fas fa-exclamation-triangle me-2"></i>Weather Alerts
-            </h1>
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <h2 class="mb-2">
+                        <i class="fas fa-exclamation-triangle text-warning me-2"></i>
+                        Weather Alerts
+                    </h2>
+                    <p class="text-muted mb-0">Monitor weather warnings and alerts that may affect field work</p>
+                </div>
+                <div>
+                    <a href="{% url 'weather:dashboard' %}" class="btn btn-outline-secondary btn-sm">
+                        <i class="fas fa-arrow-left me-1"></i>Back to Dashboard
+                    </a>
+                </div>
+            </div>
         </div>
     </div>
 
+    <!-- Alert Statistics -->
+    <div class="row mb-4">
+        <div class="col-md-3 mb-3">
+            <div class="card border-danger shadow-sm">
+                <div class="card-body text-center">
+                    <i class="fas fa-exclamation-triangle fa-2x text-danger mb-2"></i>
+                    <h6 class="text-danger">Critical</h6>
+                    <h4 class="mb-0" id="critical-count">{{ severity_counts.CRITICAL|default:0 }}</h4>
+                    <small class="text-muted">High Priority</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card border-warning shadow-sm">
+                <div class="card-body text-center">
+                    <i class="fas fa-exclamation-circle fa-2x text-warning mb-2"></i>
+                    <h6 class="text-warning">High</h6>
+                    <h4 class="mb-0" id="high-count">{{ severity_counts.HIGH|default:0 }}</h4>
+                    <small class="text-muted">Important</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card border-info shadow-sm">
+                <div class="card-body text-center">
+                    <i class="fas fa-info-circle fa-2x text-info mb-2"></i>
+                    <h6 class="text-info">Medium</h6>
+                    <h4 class="mb-0" id="medium-count">{{ severity_counts.MEDIUM|default:0 }}</h4>
+                    <small class="text-muted">Monitor</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card border-secondary shadow-sm">
+                <div class="card-body text-center">
+                    <i class="fas fa-info fa-2x text-secondary mb-2"></i>
+                    <h6 class="text-secondary">Low</h6>
+                    <h4 class="mb-0" id="low-count">{{ severity_counts.LOW|default:0 }}</h4>
+                    <small class="text-muted">Advisory</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filter Tabs -->
+    <div class="row mb-3">
+        <div class="col-12">
+            <ul class="nav nav-tabs">
+                <li class="nav-item">
+                    <a class="nav-link {% if status_filter == 'ALL' or not status_filter %}active{% endif %}" 
+                       href="?status=ALL">
+                        All Alerts
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if status_filter == 'ACTIVE' %}active{% endif %}" 
+                       href="?status=ACTIVE">
+                        Active
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if status_filter == 'UPCOMING' %}active{% endif %}" 
+                       href="?status=UPCOMING">
+                        Upcoming
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if status_filter == 'EXPIRED' %}active{% endif %}" 
+                       href="?status=EXPIRED">
+                        Expired
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Alerts List -->
     <div class="row">
-        <div class="col-lg-8 mx-auto">
-            <div class="card border-0 shadow-sm">
-                <div class="card-body p-4">
-                    <h5 class="card-title mb-4">Monitor Weather Warnings and Alerts</h5>
-
-                    <div class="alert alert-info">
-                        <i class="fas fa-exclamation-triangle me-2"></i>
-                        <strong>Alert System:</strong> Stay informed about weather conditions that may affect field work and site accessibility.
-                    </div>
-
-                    <div class="row">
-                        <div class="col-md-4 mb-3">
-                            <div class="card bg-danger text-white">
-                                <div class="card-body text-center">
-                                    <i class="fas fa-exclamation-triangle fa-2x mb-2"></i>
-                                    <h6>Severe</h6>
-                                    <p class="mb-0">0 alerts</p>
-                                </div>
-                            </div>
+        <div class="col-12">
+            {% for alert in page_obj %}
+                <div class="card mb-3 shadow-sm border-{% if alert.severity == 'CRITICAL' %}danger{% elif alert.severity == 'HIGH' %}warning{% elif alert.severity == 'MEDIUM' %}info{% else %}secondary{% endif %}">
+                    <div class="card-header bg-{% if alert.severity == 'CRITICAL' %}danger{% elif alert.severity == 'HIGH' %}warning{% elif alert.severity == 'MEDIUM' %}info{% else %}secondary{% endif %} text-white d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="mb-0">
+                                <i class="fas fa-exclamation-triangle me-2"></i>{{ alert.title }}
+                            </h5>
+                            <small>
+                                <span class="badge bg-light text-dark me-2">{{ alert.get_alert_type_display }}</span>
+                                <span class="badge bg-dark">{{ alert.get_severity_display }}</span>
+                            </small>
                         </div>
-
-                        <div class="col-md-4 mb-3">
-                            <div class="card bg-info text-white">
-                                <div class="card-body text-center">
-                                    <i class="fas fa-exclamation-circle fa-2x mb-2"></i>
-                                    <h6>Warning</h6>
-                                    <p class="mb-0">0 alerts</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="col-md-4 mb-3">
-                            <div class="card bg-info text-white">
-                                <div class="card-body text-center">
-                                    <i class="fas fa-info-circle fa-2x mb-2"></i>
-                                    <h6>Advisory</h6>
-                                    <p class="mb-0">0 alerts</p>
-                                </div>
-                            </div>
+                        <div class="text-end">
+                            {% if alert.is_active %}
+                                <span class="badge bg-success">ACTIVE</span>
+                            {% else %}
+                                <span class="badge bg-secondary">INACTIVE</span>
+                            {% endif %}
                         </div>
                     </div>
-
-                    <div class="text-center mt-4">
-                        <p class="text-muted">No weather alerts at this time.</p>
-                        <a href="{% url 'weather:forecast' %}" class="btn btn-dark">
-                            <i class="fas fa-arrow-left me-2"></i>Back to Forecast
+                    <div class="card-body">
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <small class="text-muted">
+                                    <i class="fas fa-calendar me-1"></i>
+                                    <strong>Valid From:</strong> {{ alert.valid_from|date:"M d, Y H:i" }}
+                                </small>
+                            </div>
+                            <div class="col-md-6">
+                                <small class="text-muted">
+                                    <i class="fas fa-calendar-times me-1"></i>
+                                    <strong>Valid Until:</strong> {{ alert.valid_until|date:"M d, Y H:i" }}
+                                </small>
+                            </div>
+                        </div>
+                        {% if alert.sites.all %}
+                        <div class="mb-2">
+                            <small class="text-muted">
+                                <i class="fas fa-map-marker-alt me-1"></i>
+                                <strong>Affected Sites:</strong>
+                                {% for site in alert.sites.all %}
+                                    <span class="badge bg-primary">{{ site.name }}</span>
+                                {% endfor %}
+                            </small>
+                        </div>
+                        {% endif %}
+                        <div class="alert-description">
+                            <pre class="mb-0" style="white-space: pre-wrap; font-family: inherit;">{{ alert.description }}</pre>
+                        </div>
+                        {% if alert.source %}
+                        <div class="mt-2">
+                            <small class="text-muted">
+                                <i class="fas fa-info-circle me-1"></i>
+                                <strong>Source:</strong> {{ alert.source }}
+                            </small>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% empty %}
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body text-center py-5">
+                        <i class="fas fa-check-circle fa-3x text-success mb-3"></i>
+                        <h5 class="mb-2">No Weather Alerts</h5>
+                        <p class="text-muted mb-4">
+                            {% if status_filter == 'ACTIVE' %}
+                                There are currently no active weather alerts. All conditions are normal.
+                            {% elif status_filter == 'UPCOMING' %}
+                                There are no upcoming weather alerts scheduled.
+                            {% elif status_filter == 'EXPIRED' %}
+                                There are no expired weather alerts in the system.
+                            {% else %}
+                                There are no weather alerts in the system at this time.
+                            {% endif %}
+                        </p>
+                        <a href="{% url 'weather:dashboard' %}" class="btn btn-primary">
+                            <i class="fas fa-arrow-left me-2"></i>Back to Weather Dashboard
                         </a>
                     </div>
                 </div>
-            </div>
+                {% endfor %}
+
+                <!-- Pagination -->
+                {% if page_obj and page_obj.has_other_pages %}
+                <nav aria-label="Alerts pagination">
+                    <ul class="pagination justify-content-center">
+                        {% if page_obj.has_previous %}
+                            <li class="page-item">
+                                <a class="page-link" href="?page=1&status={{ status_filter }}">First</a>
+                            </li>
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ page_obj.previous_page_number }}&status={{ status_filter }}">Previous</a>
+                            </li>
+                        {% endif %}
+                        
+                        <li class="page-item active">
+                            <span class="page-link">
+                                Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                            </span>
+                        </li>
+                        
+                        {% if page_obj.has_next %}
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ page_obj.next_page_number }}&status={{ status_filter }}">Next</a>
+                            </li>
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}&status={{ status_filter }}">Last</a>
+                            </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+                {% endif %}
         </div>
     </div>
 </div>

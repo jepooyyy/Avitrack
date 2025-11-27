@@ -2,6 +2,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import List, Dict, Any
 
+import pytz
 from django.utils import timezone
 
 from apps.locations.models import Site
@@ -12,6 +13,12 @@ logger = logging.getLogger(__name__)
 
 class FieldworkWeatherAlertService:
     """Service for creating practical weather alerts focused on fieldwork safety and planning."""
+    
+    # Fieldwork hours (5:30 AM to 5:30 PM) - alerts only generated during these hours
+    FIELDWORK_START_HOUR = 5
+    FIELDWORK_START_MINUTE = 30
+    FIELDWORK_END_HOUR = 17
+    FIELDWORK_END_MINUTE = 30
     
     # Fieldwork-focused thresholds
     FIELDWORK_THRESHOLDS = {
@@ -49,13 +56,37 @@ class FieldworkWeatherAlertService:
         'RAINY': {'severity': 'HIGH', 'fieldwork_impact': 'POSTPONE - Equipment damage risk'},
         'FOGGY': {'severity': 'HIGH', 'fieldwork_impact': 'CAUTION - Navigation hazards'},
         'WINDY': {'severity': 'MEDIUM', 'fieldwork_impact': 'SECURE EQUIPMENT - Wind damage risk'},
-        'CLOUDY': {'severity': 'LOW', 'fieldwork_impact': 'GOOD CONDITIONS - Sun protection'},
+        'CLOUDY': {'severity': 'LOW', 'fieldwork_impact': 'GOOD CONDITIONS - Comfortable working conditions'},
         'CLEAR': {'severity': 'LOW', 'fieldwork_impact': 'EXCELLENT CONDITIONS - Full visibility'},
     }
+
+    def _is_fieldwork_time(self, dt_obj: datetime) -> bool:
+        """
+        Check if datetime is within fieldwork hours (5:30 AM - 5:30 PM) in LOCAL time.
+        Returns False for nighttime hours when fieldwork doesn't occur.
+        """
+        # Convert to timezone-aware datetime if naive
+        if timezone.is_naive(dt_obj):
+            dt_obj = timezone.make_aware(dt_obj)
+        
+        # Convert to local timezone before checking hour
+        local_dt = timezone.localtime(dt_obj)
+        
+        hour = local_dt.hour
+        minute = local_dt.minute
+        
+        # Calculate time in minutes since midnight for easier comparison
+        time_minutes = hour * 60 + minute
+        start_minutes = self.FIELDWORK_START_HOUR * 60 + self.FIELDWORK_START_MINUTE  # 5:30 AM
+        end_minutes = self.FIELDWORK_END_HOUR * 60 + self.FIELDWORK_END_MINUTE  # 5:30 PM
+        
+        # Fieldwork hours: 5:30 AM (330 minutes) to 5:30 PM (1050 minutes) LOCAL TIME
+        return start_minutes <= time_minutes < end_minutes
 
     def create_fieldwork_alerts(self, site: Site, forecast_data: List[dict]) -> List[WeatherAlert]:
         """
         Create practical fieldwork-focused weather alerts
+        Only generates alerts during fieldwork hours (5:30 AM - 5:30 PM)
         """
         alerts = []
         
@@ -64,9 +95,27 @@ class FieldworkWeatherAlertService:
                 # Parse datetime
                 dt_str = item.get('datetime', '')
                 if 'T' in dt_str:
-                    dt_obj = datetime.fromisoformat(dt_str.replace('Z', '+00:00'))
+                    # Handle ISO format with timezone
+                    dt_str_clean = dt_str.replace('Z', '+00:00')
+                    try:
+                        dt_obj = datetime.fromisoformat(dt_str_clean)
+                    except ValueError:
+                        dt_obj = datetime.fromisoformat(dt_str_clean.replace('+00:00', ''))
+                        dt_obj = timezone.make_aware(dt_obj, pytz.UTC)
                 else:
+                    # Handle date-only or date-time format
                     dt_obj = datetime.fromisoformat(dt_str)
+                
+                # Ensure timezone-aware (assume UTC if naive)
+                if timezone.is_naive(dt_obj):
+                    dt_obj = timezone.make_aware(dt_obj, pytz.UTC)
+                
+                # Skip nighttime hours (5:30 PM - 5:30 AM) - no fieldwork during darkness
+                # Check uses LOCAL timezone
+                if not self._is_fieldwork_time(dt_obj):
+                    local_dt = timezone.localtime(dt_obj)
+                    logger.info(f"⏰ Skipping alert creation for {local_dt.strftime('%Y-%m-%d %H:%M')} (local time) - outside fieldwork hours (5:30 AM - 5:30 PM)")
+                    continue
                 
                 # Extract weather data
                 temperature = item.get('temperature')
@@ -139,7 +188,7 @@ class FieldworkWeatherAlertService:
             weather_condition, condition_info, dt_obj, location_info
         )
         
-        return WeatherAlert.objects.create(
+        alert = WeatherAlert.objects.create(
             title=title,
             description=description,
             alert_type=WeatherAlert.AlertType.WEATHER,
@@ -148,6 +197,9 @@ class FieldworkWeatherAlertService:
             valid_until=dt_obj + timedelta(hours=8),  # Longer validity for fieldwork planning
             source="AVICAST Fieldwork Safety System"
         )
+        # Link alert to site
+        alert.sites.add(site)
+        return alert
 
     def _create_fieldwork_description(self, weather_condition: str, condition_info: dict, 
                                     dt_obj: datetime, location_info: str) -> str:
@@ -155,6 +207,10 @@ class FieldworkWeatherAlertService:
         
         date_str = dt_obj.strftime('%B %d, %Y')
         time_str = dt_obj.strftime('%I:%M %p')
+        
+        # Check if it's nighttime (6 PM - 6 AM, approximately)
+        hour = dt_obj.hour
+        is_nighttime = hour >= 18 or hour < 6
         
         description = f"FIELDWORK ALERT for {date_str} at {time_str} in {location_info}.\n\n"
         description += f"WEATHER CONDITION: {weather_condition.title()}\n"
@@ -179,6 +235,8 @@ class FieldworkWeatherAlertService:
             description += "• Travel in pairs or groups\n"
             description += "• Mark survey points clearly\n"
             description += "• Exercise extreme caution with equipment\n"
+            if is_nighttime:
+                description += "• Extra caution needed: Nighttime visibility reduced\n"
         elif weather_condition == 'WINDY':
             description += "EQUIPMENT SAFETY:\n"
             description += "• Secure all lightweight equipment\n"
@@ -186,11 +244,29 @@ class FieldworkWeatherAlertService:
             description += "• Be cautious with tall equipment\n"
             description += "• Monitor wind speed changes\n"
         elif weather_condition == 'CLOUDY':
-            description += "OPTIMAL CONDITIONS:\n"
-            description += "• Excellent lighting for photography\n"
-            description += "• Reduced sun exposure risk\n"
-            description += "• Comfortable working conditions\n"
-            description += "• Good visibility for observations\n"
+            if is_nighttime:
+                description += "OPTIMAL CONDITIONS (Nighttime):\n"
+                description += "• Comfortable working conditions\n"
+                description += "• Good visibility for observations\n"
+                description += "• Suitable for nighttime fieldwork activities\n"
+            else:
+                description += "OPTIMAL CONDITIONS:\n"
+                description += "• Excellent lighting for photography\n"
+                description += "• Reduced sun exposure risk\n"
+                description += "• Comfortable working conditions\n"
+                description += "• Good visibility for observations\n"
+        elif weather_condition == 'CLEAR':
+            if is_nighttime:
+                description += "OPTIMAL CONDITIONS (Nighttime):\n"
+                description += "• Clear skies - excellent for stargazing/astronomical observations\n"
+                description += "• Good visibility for nighttime fieldwork\n"
+                description += "• Comfortable working conditions\n"
+            else:
+                description += "OPTIMAL CONDITIONS:\n"
+                description += "• Excellent visibility for observations\n"
+                description += "• Full daylight for photography\n"
+                description += "• Ideal conditions for fieldwork\n"
+                description += "• Monitor sun protection needs\n"
         
         description += f"\nAlert valid until: {(dt_obj + timedelta(hours=8)).strftime('%B %d, %Y at %I:%M %p')}"
         
@@ -329,7 +405,7 @@ class FieldworkWeatherAlertService:
         description += f"FIELDWORK IMPACT: {impact}\n\n"
         description += f"Alert valid until: {(dt_obj + timedelta(hours=6)).strftime('%B %d, %Y at %I:%M %p')}"
         
-        return WeatherAlert.objects.create(
+        alert = WeatherAlert.objects.create(
             title=title,
             description=description,
             alert_type=WeatherAlert.AlertType.WEATHER,
@@ -338,6 +414,8 @@ class FieldworkWeatherAlertService:
             valid_until=dt_obj + timedelta(hours=6),
             source="AVICAST Fieldwork Safety System"
         )
+        alert.sites.add(site)
+        return alert
 
     def _create_wind_alert(self, site: Site, dt_obj: datetime, wind_speed: float, 
                           severity: str, impact: str) -> WeatherAlert:
@@ -352,7 +430,7 @@ class FieldworkWeatherAlertService:
         description += f"FIELDWORK IMPACT: {impact}\n\n"
         description += f"Alert valid until: {(dt_obj + timedelta(hours=6)).strftime('%B %d, %Y at %I:%M %p')}"
         
-        return WeatherAlert.objects.create(
+        alert = WeatherAlert.objects.create(
             title=title,
             description=description,
             alert_type=WeatherAlert.AlertType.WIND,
@@ -361,6 +439,8 @@ class FieldworkWeatherAlertService:
             valid_until=dt_obj + timedelta(hours=6),
             source="AVICAST Fieldwork Safety System"
         )
+        alert.sites.add(site)
+        return alert
 
     def _create_precipitation_alert(self, site: Site, dt_obj: datetime, precipitation: float, 
                                    severity: str, impact: str) -> WeatherAlert:
@@ -375,7 +455,7 @@ class FieldworkWeatherAlertService:
         description += f"FIELDWORK IMPACT: {impact}\n\n"
         description += f"Alert valid until: {(dt_obj + timedelta(hours=6)).strftime('%B %d, %Y at %I:%M %p')}"
         
-        return WeatherAlert.objects.create(
+        alert = WeatherAlert.objects.create(
             title=title,
             description=description,
             alert_type=WeatherAlert.AlertType.WEATHER,
@@ -384,6 +464,8 @@ class FieldworkWeatherAlertService:
             valid_until=dt_obj + timedelta(hours=6),
             source="AVICAST Fieldwork Safety System"
         )
+        alert.sites.add(site)
+        return alert
 
     def _create_visibility_alert(self, site: Site, dt_obj: datetime, visibility: float, 
                                severity: str, impact: str) -> WeatherAlert:
@@ -398,7 +480,7 @@ class FieldworkWeatherAlertService:
         description += f"FIELDWORK IMPACT: {impact}\n\n"
         description += f"Alert valid until: {(dt_obj + timedelta(hours=6)).strftime('%B %d, %Y at %I:%M %p')}"
         
-        return WeatherAlert.objects.create(
+        alert = WeatherAlert.objects.create(
             title=title,
             description=description,
             alert_type=WeatherAlert.AlertType.VISIBILITY,
@@ -407,6 +489,8 @@ class FieldworkWeatherAlertService:
             valid_until=dt_obj + timedelta(hours=6),
             source="AVICAST Fieldwork Safety System"
         )
+        alert.sites.add(site)
+        return alert
 
     def cleanup_expired_alerts(self) -> int:
         """Clean up expired alerts"""
@@ -417,6 +501,37 @@ class FieldworkWeatherAlertService:
         if count > 0:
             logger.info(f"Cleaned up {count} expired weather alerts")
         return count
+    
+    def cleanup_nighttime_alerts(self) -> int:
+        """Clean up alerts created for nighttime hours (5:30 PM - 5:30 AM)"""
+        alerts = WeatherAlert.objects.select_related().prefetch_related('sites')
+        deleted_count = 0
+        alert_ids_to_delete = []
+        
+        for alert in alerts:
+            # Check if alert's valid_from is during nighttime
+            try:
+                # Convert to local timezone for checking
+                if timezone.is_aware(alert.valid_from):
+                    local_valid_from = timezone.localtime(alert.valid_from)
+                else:
+                    local_valid_from = alert.valid_from
+                
+                # If not within fieldwork hours, mark for deletion
+                if not self._is_fieldwork_time(local_valid_from):
+                    logger.info(f"Marking nighttime alert for deletion: {alert.title} (valid_from: {local_valid_from.strftime('%Y-%m-%d %H:%M')})")
+                    alert_ids_to_delete.append(alert.id)
+                    deleted_count += 1
+            except Exception as e:
+                logger.warning(f"Error checking alert {alert.id}: {e}")
+                continue
+        
+        # Delete all nighttime alerts in one query
+        if alert_ids_to_delete:
+            deleted = WeatherAlert.objects.filter(id__in=alert_ids_to_delete).delete()
+            logger.info(f"Cleaned up {deleted_count} nighttime weather alerts")
+        
+        return deleted_count
 
 
 # Global instance

@@ -4,28 +4,49 @@
 {% block title %}Weather Forecast - AVITRACK{% endblock %}
 
 {% block content %}
-<div class="container-fluid">
-    <div class="row">
+{% csrf_token %}
+<div class="container-fluid py-4">
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-4">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item">
+                <a href="{% url 'locations:dashboard' %}">Dashboard</a>
+            </li>
+            <li class="breadcrumb-item">
+                <a href="{% url 'weather:dashboard' %}">Weather Dashboard</a>
+            </li>
+            <li class="breadcrumb-item active">Weather Forecast{% if selected_site %} - {{ selected_site.name }}{% endif %}</li>
+        </ol>
+    </nav>
+
+    <!-- Page Header -->
+    <div class="row mb-4">
         <div class="col-12">
-            <h1 class="h3 mb-4">
-                <i class="fas fa-cloud-sun me-2"></i>Weather Forecast
-            </h1>
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <h2 class="mb-2">
+                        <i class="fas fa-cloud-sun text-primary me-2"></i>
+                        Weather Forecast
+                    </h2>
+                    {% if selected_site %}
+                    <p class="text-muted mb-0">
+                        <i class="fas fa-map-marker-alt me-1"></i>{{ selected_site.name }}
+                        {% if selected_site.coordinates %}<span class="ms-2">{{ selected_site.coordinates }}</span>{% endif %}
+                    </p>
+                    {% else %}
+                    <p class="text-muted mb-0">7-day weather forecast for all active sites</p>
+                    {% endif %}
+                </div>
+                {% if selected_site %}
+                <div>
+                    <button class="btn btn-outline-success btn-sm find-best-days" data-site-id="{{ selected_site.id }}" data-site-name="{{ selected_site.name }}" data-days="30">
+                        <i class="fas fa-star me-1"></i>Find Best Days
+                    </button>
+                </div>
+                {% endif %}
+            </div>
         </div>
     </div>
-
-    <!-- Hidden form to expose CSRF token for AJAX -->
-    <form id="csrfProvider">{% csrf_token %}</form>
-
-    {% if selected_site %}
-    <div class="row mb-3">
-        <div class="col-12 d-flex justify-content-between align-items-center">
-            <h5 class="mb-0">Site: {{ selected_site.name }}</h5>
-            <button class="btn btn-outline-success btn-sm find-best-days" data-site-id="{{ selected_site.id }}" data-site-name="{{ selected_site.name }}" data-days="30">
-                <i class="fas fa-star me-1"></i>Find Best Days
-            </button>
-        </div>
-    </div>
-    {% endif %}
 
     {% for site in sites %}
     <div class="row mb-4">

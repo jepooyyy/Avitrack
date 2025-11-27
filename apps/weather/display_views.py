@@ -19,8 +19,10 @@ from apps.common.permissions import permission_required
 @permission_required('can_access_weather')
 def alerts_view(request):
     """Weather alerts and warnings view"""
-    # Get all alerts
-    alerts = WeatherAlert.objects.select_related("sites").order_by("-issued_at")
+    from django.db.models import Count
+    
+    # Get all alerts with site relationships
+    alerts = WeatherAlert.objects.prefetch_related("sites").order_by("-issued_at", "-severity")
 
     # Filter by status
     status_filter = request.GET.get("status", "ALL")
@@ -31,6 +33,17 @@ def alerts_view(request):
     elif status_filter == "EXPIRED":
         alerts = alerts.filter(valid_until__lt=timezone.now())
 
+    # Calculate statistics
+    all_alerts = WeatherAlert.objects.all()
+    active_alerts = all_alerts.filter(valid_from__lte=timezone.now(), valid_until__gte=timezone.now())
+    
+    severity_counts = {
+        'CRITICAL': active_alerts.filter(severity='CRITICAL').count(),
+        'HIGH': active_alerts.filter(severity='HIGH').count(),
+        'MEDIUM': active_alerts.filter(severity='MEDIUM').count(),
+        'LOW': active_alerts.filter(severity='LOW').count(),
+    }
+
     # Pagination
     paginator = Paginator(alerts, 10)
     page_number = request.GET.get("page")
@@ -39,6 +52,9 @@ def alerts_view(request):
     context = {
         "page_obj": page_obj,
         "status_filter": status_filter,
+        "severity_counts": severity_counts,
+        "total_alerts": alerts.count(),
+        "active_count": active_alerts.count(),
     }
 
     return render(request, "weather/alerts.html", context)
