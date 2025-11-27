@@ -2001,11 +2001,13 @@
                 </li>
             {% else %}
                 <!-- Admin and Field Worker navigation -->
+                {% if can_modify_species or can_access_analytics %}
                 <li class="nav-item">
                     <a class="nav-link" href="{% url 'fauna:species_list' %}">
                         <i class="fas fa-paw me-2"></i> Species Management
                     </a>
                 </li>
+                {% endif %}
                 {% if can_modify_species %}
                 <li class="nav-item">
                     <a class="nav-link {% if request.resolver_match.namespace == 'fauna' and request.resolver_match.url_name|slice:':7' == 'family_' %}active{% endif %}" href="{% url 'fauna:family_list' %}">
@@ -2013,19 +2015,23 @@
                     </a>
                 </li>
                 {% endif %}
+                {% if can_add_sites or can_access_analytics %}
                 <li class="nav-item">
                     <a class="nav-link" href="{% url 'locations:dashboard' %}">
                         <i class="fas fa-tachometer-alt me-2"></i> Site Management
                     </a>
                 </li>
+                {% endif %}
+                {% if can_access_analytics %}
                 <li class="nav-item">
                     <a class="nav-link" href="{% url 'analytics_new:dashboard' %}">
                         <i class="fas fa-chart-line me-2"></i> Analytics Dashboard
                     </a>
                 </li>
+                {% endif %}
 
-                {% if user.role in 'ADMIN,FIELD_WORKER' %}
-                <!-- Image Processing - Available to ADMIN and FIELD_WORKER -->
+                {% if can_process_images %}
+                <!-- Image Processing - Available to users with can_process_images permission -->
                 <li class="nav-item">
                     <a class="nav-link" href="{% url 'image_processing:dashboard' %}">
                         <i class="fas fa-camera me-2"></i> Image Processing
@@ -2033,13 +2039,14 @@
                 </li>
                 {% endif %}
 
-                {% if user.role == 'ADMIN' %}
-                <!-- Admin-only features -->
+                {% if can_access_weather %}
                 <li class="nav-item">
                     <a class="nav-link" href="{% url 'weather:dashboard' %}">
                         <i class="fas fa-cloud-sun me-2"></i> Weather Forecasting
                     </a>
                 </li>
+                {% endif %}
+                {% if user.role == 'ADMIN' %}
                 <li class="nav-item">
                     <a class="nav-link" href="{% url 'users:audit_logs' %}">
                         <i class="fas fa-shield-alt me-2"></i> System Monitoring
@@ -2048,9 +2055,6 @@
                 {% endif %}
 
 
-                <!-- Admin Data Management -->
-                {% if user.role in 'ADMIN,SUPERADMIN' %}
-                {% endif %}
 
                 {% endif %}
 

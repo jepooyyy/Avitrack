@@ -215,12 +215,16 @@ class OptimizableImageMixin(models.Model):
             # Note: ImageField.save() with save=False only saves the file, not the model field
             # We need to save the model instance, but use update() to bypass save() method
             update_data = {}
+            image_fields = []  # Track which image fields we're updating
             if hasattr(self, 'optimized_image') and self.optimized_image:
                 update_data['optimized_image'] = self.optimized_image.name
+                image_fields.append('optimized_image')
             if hasattr(self, 'thumbnail') and self.thumbnail:
                 update_data['thumbnail'] = self.thumbnail.name
+                image_fields.append('thumbnail')
             if hasattr(self, 'ai_processed_image') and self.ai_processed_image:
                 update_data['ai_processed_image'] = self.ai_processed_image.name
+                image_fields.append('ai_processed_image')
             if hasattr(self, 'optimized_size') and self.optimized_size:
                 update_data['optimized_size'] = self.optimized_size
             if hasattr(self, 'thumbnail_size') and self.thumbnail_size:
@@ -228,8 +232,11 @@ class OptimizableImageMixin(models.Model):
             
             if update_data:
                 self.__class__.objects.filter(pk=self.pk).update(**update_data)
-                # Refresh instance from database
-                self.refresh_from_db()
+                # Refresh only metadata fields, NOT image fields (which would overwrite in-memory instances)
+                # The ImageField instances were already set correctly above, so we preserve them
+                metadata_fields = [field for field in update_data.keys() if field not in image_fields]
+                if metadata_fields:
+                    self.refresh_from_db(fields=metadata_fields)
 
         except Exception as e:
             logger.error(f"Failed to save optimized versions: {e}")
