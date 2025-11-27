@@ -23,6 +23,7 @@ from datetime import datetime
 
 
 @login_required
+@permission_required('can_access_analytics')
 def dashboard_view(request):
     """Main analytics dashboard reading directly from operational data"""
 
@@ -65,14 +66,23 @@ def dashboard_view(request):
         species_count=Count('species', distinct=True)
     ).order_by('-total_birds')[:5]
 
+    # Optimize query: fetch all sites in one query to avoid N+1 problem
+    site_ids = [sc['census__month__year__site'] for sc in site_counts if sc['census__month__year__site']]
+    # Bug fix: Empty list in id__in returns all objects, so check for empty list first
+    if site_ids:
+        sites_dict = {site.id: site for site in Site.objects.filter(id__in=site_ids)}
+    else:
+        sites_dict = {}  # Return empty dict when no sites exist
+
     top_sites = []
     for site_count in site_counts:
-        site = Site.objects.get(id=site_count['census__month__year__site'])
-        top_sites.append({
-            'site': site,
-            'total_birds': site_count['total_birds'],
-            'species_count': site_count['species_count'],
-        })
+        site_id = site_count['census__month__year__site']
+        if site_id and site_id in sites_dict:
+            top_sites.append({
+                'site': sites_dict[site_id],
+                'total_birds': site_count['total_birds'],
+                'species_count': site_count['species_count'],
+            })
 
     context = {
         'total_birds': total_birds,
@@ -148,6 +158,7 @@ def species_analytics_view(request):
 
 
 @login_required
+@permission_required('can_access_analytics')
 def site_analytics_view(request):
     """Site-specific analytics reading from operational data"""
 
@@ -212,6 +223,7 @@ def site_analytics_view(request):
 
 
 @login_required
+@permission_required('can_access_analytics')
 def census_records_view(request):
     """View census observations with analytics"""
 
@@ -247,21 +259,32 @@ def census_records_view(request):
 
     records = records.order_by('-census_date')
 
+    # Optimize query: prefetch observations for all censuses in one query
+    records = records.prefetch_related('observations__species')
+    
     # Enhance records with analytics data
     enhanced_records = []
     for census in records:
-        # Get observations for this census
-        observations = CensusObservation.objects.filter(census=census)
+        # Use prefetched observations (convert to list to ensure prefetch cache is used)
+        observations_list = list(census.observations.all())
 
-        # Calculate analytics
-        total_birds = observations.aggregate(total=Sum('count'))['total'] or 0
-        species_richness = observations.values('species').distinct().count()
-
-        # Get species breakdown
+        # Calculate analytics from prefetched data in Python (not database queries)
+        total_birds = sum(obs.count for obs in observations_list)
+        
+        # Calculate species richness from prefetched data
+        species_ids = set()
         species_breakdown = {}
-        for obs in observations:
+        for obs in observations_list:
             species_name = obs.species.name if obs.species else obs.species_name
-            species_breakdown[species_name] = obs.count
+            species_breakdown[species_name] = species_breakdown.get(species_name, 0) + obs.count
+            # Track distinct species
+            if obs.species:
+                species_ids.add(obs.species.id)
+            elif obs.species_name:
+                # Fallback: use species_name as identifier if species FK is None
+                species_ids.add(obs.species_name)
+        
+        species_richness = len(species_ids)
 
         dominant_species = max(species_breakdown.items(), key=lambda x: x[1])[0] if species_breakdown else "None"
 
@@ -627,6 +650,7 @@ def generate_comprehensive_report(config, user):
                 })
         
         report_data['conservation_data'] = conservation_data
+        report_data['total_status_groups'] = len(conservation_data)  # Count of status categories
         if conservation_data:
             report_data['total_threatened_species'] = sum(
                 g['species_count'] for g in conservation_data 
@@ -676,7 +700,7 @@ def generate_comprehensive_report(config, user):
             monthly_summaries.append({
                 'year': year,
                 'month': month,
-                'month_name': timezone.datetime(year, month, 1).strftime('%B %Y'),
+                'month_name': datetime(year, month, 1).strftime('%B %Y'),
                 'census_count': month_info['census_count'],
                 'total_birds': total_birds,
                 'species_count': species_count,
@@ -1068,7 +1092,7 @@ def generate_html_report(report_data, config):
                         </div>
                         <div class="summary-item">
                             <strong>Status Categories</strong>
-                            <span class="count">{report_data['total_status_groups']}</span>
+                            <span class="count">{report_data.get('total_status_groups', 0)}</span>
                         </div>
                     </div>
                 </div>
@@ -1312,6 +1336,7 @@ def report_detail_view(request, report_id):
 
 
 @login_required
+@permission_required('can_access_analytics')
 def population_trends_view(request):
     """Population trends analysis"""
 
@@ -1326,6 +1351,7 @@ def population_trends_view(request):
 
 
 @login_required
+@permission_required('can_access_analytics')
 def annual_trends_report_view(request):
     """
     Annual Trends & Report Charts View
@@ -1360,20 +1386,30 @@ def annual_trends_report_view(request):
         year=ExtractYear('census__census_date')
     ).values('year').annotate(
         total_birds=Sum('count'),
-        species_count=Count('species', distinct=True),
         census_count=Count('census', distinct=True)
     ).order_by('year')
     
-    # Calculate averages
+    # Calculate averages and species count (handling both species FK and species_name)
     yearly_data = []
     for year_item in yearly_data_raw:
+        year = year_item['year']
+        # Get observations for this year
+        year_observations = CensusObservation.objects.filter(
+            census__census_date__year=year
+        )
+        
+        # Count distinct species - handle both species FK and species_name fallback
+        species_with_fk = year_observations.exclude(species__isnull=True).values('species').distinct().count()
+        species_without_fk = year_observations.filter(species__isnull=True).values('species_name').distinct().count()
+        total_species_count = species_with_fk + species_without_fk
+        
         avg_birds = 0
         if year_item['census_count'] and year_item['census_count'] > 0:
             avg_birds = round(year_item['total_birds'] / year_item['census_count'], 1)
         yearly_data.append({
             'year': year_item['year'],
             'total_birds': year_item['total_birds'],
-            'species_count': year_item['species_count'],
+            'species_count': total_species_count,
             'census_count': year_item['census_count'],
             'avg_birds_per_census': avg_birds
         })
@@ -1464,19 +1500,25 @@ def annual_trends_report_view(request):
     
     # ========== SUMMARY STATISTICS ==========
     total_birds_all_time = CensusObservation.objects.aggregate(total=Sum('count'))['total'] or 0
-    total_species = CensusObservation.objects.values('species').distinct().count()
+    # Count distinct species - handle both species FK and species_name fallback
+    species_with_fk_all = CensusObservation.objects.exclude(species__isnull=True).values('species').distinct().count()
+    species_without_fk_all = CensusObservation.objects.filter(species__isnull=True).values('species_name').distinct().count()
+    total_species = species_with_fk_all + species_without_fk_all
     total_census_records = Census.objects.count()
     
     # Latest year statistics
     latest_year = max(all_years) if all_years else None
     latest_year_data = None
     if latest_year:
-        latest_year_data = CensusObservation.objects.filter(
+        latest_year_obs = CensusObservation.objects.filter(
             census__census_date__year=latest_year
-        ).aggregate(
-            total_birds=Sum('count'),
-            species_count=Count('species', distinct=True)
         )
+        latest_year_species_fk = latest_year_obs.exclude(species__isnull=True).values('species').distinct().count()
+        latest_year_species_name = latest_year_obs.filter(species__isnull=True).values('species_name').distinct().count()
+        latest_year_data = latest_year_obs.aggregate(
+            total_birds=Sum('count')
+        )
+        latest_year_data['species_count'] = latest_year_species_fk + latest_year_species_name
     
     context = {
         'page_title': 'Annual Trends & Report Charts',
@@ -1584,7 +1626,7 @@ def docx_template_mapper_view(request):
                 field_data.append({
                     'name': species_name,
                     'value': str(count),
-                    'field_key': f'bird_{obs.id}',
+                    'field_key': f'bird_count_{obs.id}',  # Fixed: match generate_docx_report field key format
                     'type': 'bird_count',
                     'scientific_name': scientific_name,
                 })
@@ -1628,7 +1670,7 @@ def generate_docx_report(request):
             'site_name': site.name or '',
             'province': getattr(site, 'province', '') or '',
             'nearest_town': getattr(site, 'nearest_town', '') or '',
-            'coordinates': f"{site.latitude}, {site.longitude}" if hasattr(site, 'latitude') and site.latitude else '',
+            'coordinates': f"{site.latitude}, {site.longitude}" if hasattr(site, 'latitude') and site.latitude is not None else '',
             'altitude': str(getattr(site, 'altitude', '')) if getattr(site, 'altitude', None) else '',
             'area': str(getattr(site, 'area_hectares', '')) if getattr(site, 'area_hectares', None) else '',
             'site_code': getattr(site, 'site_code', '') or '',
