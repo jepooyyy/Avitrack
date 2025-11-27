@@ -9,7 +9,8 @@ from django.utils.decorators import method_decorator
 from django.urls import reverse_lazy
 from django.contrib import messages
 from django.db.models import Q, Sum
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
+from django.http import JsonResponse
 
 from .models import Species, BirdFamily
 from .forms import SpeciesForm, BirdFamilyForm
@@ -18,44 +19,16 @@ from apps.users.models import UserActivity
 from apps.common.permissions import has_permission
 
 
-class SpeciesListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
+class SpeciesListView(LoginRequiredMixin, ListView):
     """
     Display list of all non-archived species with search functionality
 
-    Accessible by: Users with can_modify_species permission
+    Accessible by: All authenticated users (view-only for FIELD_WORKER, full access for ADMIN)
     """
     model = Species
     template_name = "fauna/species_list.html"
     context_object_name = "species_list"
     paginate_by = 50
-
-    def test_func(self):
-        """Check if user has required permissions"""
-        user = self.request.user
-        if not user.is_authenticated:
-            return False
-
-        # Check if user has species modification permission
-        return has_permission(user, 'can_modify_species')
-
-    def handle_no_permission(self):
-        """Handle unauthorized access"""
-        if not self.request.user.is_authenticated:
-            from django.shortcuts import redirect
-            from django.contrib import messages
-            messages.error(self.request, "Authentication required.")
-            return redirect("login")
-
-        from django.shortcuts import render
-        from django.contrib import messages
-        
-        # Add a message for better user experience
-        messages.error(self.request, "You do not have permission to access species management. Contact your administrator to request access.")
-        
-        return render(self.request, '403.html', {
-            'message': 'Access denied. You do not have permission to access species management.',
-            'feature': 'Species Management'
-        }, status=403)
 
     def get_queryset(self):
         """Return filtered and ordered species with smart matching"""
@@ -136,35 +109,15 @@ class SpeciesListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         return context
 
 
-class SpeciesDetailView(LoginRequiredMixin, UserPassesTestMixin, DetailView):
+class SpeciesDetailView(LoginRequiredMixin, DetailView):
     """
     Display detailed information about a specific species
 
-    Accessible by: ADMIN, FIELD_WORKER
+    Accessible by: All authenticated users (view-only for FIELD_WORKER, full access for ADMIN)
     """
     model = Species
     template_name = "fauna/species_detail.html"
     context_object_name = "species"
-
-    def test_func(self):
-        """Check if user has required permissions"""
-        user = self.request.user
-        if not user.is_authenticated:
-            return False
-
-        # Check if user has species modification permission
-        return has_permission(user, 'can_modify_species')
-
-    def handle_no_permission(self):
-        """Handle unauthorized access"""
-        if not self.request.user.is_authenticated:
-            from django.shortcuts import redirect
-            from django.contrib import messages
-            messages.error(self.request, "Authentication required.")
-            return redirect("login")
-
-        from django.shortcuts import render
-        return render(self.request, '403.html', {'message': 'Access denied. Insufficient permissions.'}, status=403)
 
     def get_context_data(self, **kwargs):
         """Add additional context data"""
@@ -499,19 +452,21 @@ class SpeciesSuggestionsView(LoginRequiredMixin, View):
         
         # Use smart matching to get suggestions
         matcher = SpeciesMatcher()
-        suggestions = matcher.get_suggestions(query, limit=10)
+        # Use find_species to get full Species objects, not just names
+        matches = matcher.find_species(query, limit=10)
         
         # Format suggestions for JSON response
         formatted_suggestions = []
-        for suggestion in suggestions:
+        for match in matches:
+            species = match['species']
             formatted_suggestions.append({
-                'id': str(suggestion['name'].id),
-                'name': suggestion['name'].name,
-                'scientific_name': suggestion['name'].scientific_name,
-                'family': str(suggestion['name'].family) if suggestion['name'].family else None,
-                'iucn_status': suggestion['name'].iucn_status,
-                'score': suggestion['score'],
-                'match_type': suggestion['match_type']
+                'id': str(species.id),
+                'name': species.name,
+                'scientific_name': species.scientific_name,
+                'family': str(species.family) if species.family else None,
+                'iucn_status': species.iucn_status,
+                'score': match['score'],
+                'match_type': match['match_type']
             })
         
         return JsonResponse({
@@ -524,7 +479,7 @@ class SpeciesSuggestionsView(LoginRequiredMixin, View):
 # Bird Family Management Views
 
 class BirdFamilyListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
-    """List all bird families"""
+    """List all bird families - accessible by users with can_modify_species permission"""
     model = BirdFamily
     template_name = 'fauna/family_list.html'
     context_object_name = 'families'
@@ -534,7 +489,21 @@ class BirdFamilyListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         user = self.request.user
         if not user.is_authenticated:
             return False
+        # Family management requires modify permission (navigation already gates this)
         return has_permission(user, 'can_modify_species')
+
+    def handle_no_permission(self):
+        """Handle unauthorized access"""
+        if not self.request.user.is_authenticated:
+            messages.error(self.request, "Authentication required.")
+            return redirect("login")
+
+        from django.shortcuts import render
+        messages.error(self.request, "You do not have permission to access bird family management. Contact your administrator to request access.")
+        return render(self.request, '403.html', {
+            'message': 'Access denied. You do not have permission to access bird family management.',
+            'feature': 'Bird Family Management'
+        }, status=403)
 
     def get_queryset(self):
         queryset = BirdFamily.objects.all()
@@ -570,34 +539,44 @@ class BirdFamilyListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         context['current_search'] = self.request.GET.get('search', '')
         context['current_is_active'] = self.request.GET.get('is_active', '')
         
-        # Add usage statistics
-        families = context['families']
-        for family in families:
-            family.species_count = Species.objects.filter(family=family).count()
-            family.census_count = Species.objects.filter(family=family).count()
+        # Add usage statistics - iterate over paginated object list
+        from apps.locations.models import CensusObservation
+        
+        # Handle pagination - families could be a Page object
+        families_list = context['families']
+        if hasattr(families_list, 'object_list'):
+            # It's a paginated page object
+            families_list = families_list.object_list
+        
+        for family in families_list:
+            family.species_count = Species.objects.filter(family=family, is_archived=False).count()
+            # Count distinct census records that include species from this family
+            family.census_count = CensusObservation.objects.filter(
+                species__family=family
+            ).values('census').distinct().count()
         
         return context
 
 
-class BirdFamilyDetailView(LoginRequiredMixin, UserPassesTestMixin, DetailView):
-    """View bird family details"""
+class BirdFamilyDetailView(LoginRequiredMixin, DetailView):
+    """View bird family details - accessible by all authenticated users"""
     model = BirdFamily
     template_name = 'fauna/family_detail.html'
     context_object_name = 'family'
-
-    def test_func(self):
-        user = self.request.user
-        if not user.is_authenticated:
-            return False
-        return has_permission(user, 'can_modify_species')
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         family = self.get_object()
         
-        # Get related species
-        context['species'] = Species.objects.filter(family=family).order_by('name')
+        # Get related species (non-archived)
+        context['species'] = Species.objects.filter(family=family, is_archived=False).order_by('name')
         context['species_count'] = context['species'].count()
+        
+        # Count census observations
+        from apps.locations.models import CensusObservation
+        context['census_count'] = CensusObservation.objects.filter(
+            species__family=family
+        ).values('census').distinct().count()
         
         return context
 
@@ -615,16 +594,35 @@ class BirdFamilyCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
             return False
         return has_permission(user, 'can_modify_species')
 
+    def handle_no_permission(self):
+        """Handle unauthorized access"""
+        if not self.request.user.is_authenticated:
+            messages.error(self.request, "Authentication required.")
+            return redirect("login")
+
+        from django.shortcuts import render
+        return render(self.request, '403.html', {
+            'message': 'Access denied. You do not have permission to create bird families.',
+            'feature': 'Bird Family Management'
+        }, status=403)
+
     def form_valid(self, form):
         messages.success(self.request, f'Bird family "{form.instance.display_name}" created successfully.')
         
         # Log activity
-        UserActivity.objects.create(
+        UserActivity.log_activity(
             user=self.request.user,
-            action='CREATE',
-            resource_type='BIRD_FAMILY',
-            resource_name=form.instance.display_name,
-            details=f'Created bird family: {form.instance.name}'
+            activity_type=UserActivity.ActivityType.ADMIN_ACTION,
+            description=f'Created bird family: {form.instance.display_name} ({form.instance.name})',
+            ip_address=self.request.META.get('REMOTE_ADDR'),
+            user_agent=self.request.META.get('HTTP_USER_AGENT', ''),
+            metadata={
+                'action': 'CREATE',
+                'resource_type': 'BIRD_FAMILY',
+                'family_id': str(form.instance.id),
+                'family_name': form.instance.name,
+                'display_name': form.instance.display_name,
+            }
         )
         
         return super().form_valid(form)
@@ -635,7 +633,6 @@ class BirdFamilyUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
     model = BirdFamily
     form_class = BirdFamilyForm
     template_name = 'fauna/family_form.html'
-    success_url = reverse_lazy('fauna:family_list')
 
     def test_func(self):
         user = self.request.user
@@ -643,16 +640,45 @@ class BirdFamilyUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
             return False
         return has_permission(user, 'can_modify_species')
 
+    def handle_no_permission(self):
+        """Handle unauthorized access"""
+        if not self.request.user.is_authenticated:
+            messages.error(self.request, "Authentication required.")
+            return redirect("login")
+
+        from django.shortcuts import render
+        return render(self.request, '403.html', {
+            'message': 'Access denied. You do not have permission to edit bird families.',
+            'feature': 'Bird Family Management'
+        }, status=403)
+
+    def get_success_url(self):
+        """Return URL to redirect to after successful update"""
+        return reverse_lazy('fauna:family_detail', kwargs={'pk': self.object.pk})
+
+    def get_context_data(self, **kwargs):
+        """Add additional context data"""
+        context = super().get_context_data(**kwargs)
+        context['is_edit'] = True
+        return context
+
     def form_valid(self, form):
         messages.success(self.request, f'Bird family "{form.instance.display_name}" updated successfully.')
         
         # Log activity
-        UserActivity.objects.create(
+        UserActivity.log_activity(
             user=self.request.user,
-            action='UPDATE',
-            resource_type='BIRD_FAMILY',
-            resource_name=form.instance.display_name,
-            details=f'Updated bird family: {form.instance.name}'
+            activity_type=UserActivity.ActivityType.ADMIN_ACTION,
+            description=f'Updated bird family: {form.instance.display_name} ({form.instance.name})',
+            ip_address=self.request.META.get('REMOTE_ADDR'),
+            user_agent=self.request.META.get('HTTP_USER_AGENT', ''),
+            metadata={
+                'action': 'UPDATE',
+                'resource_type': 'BIRD_FAMILY',
+                'family_id': str(form.instance.id),
+                'family_name': form.instance.name,
+                'display_name': form.instance.display_name,
+            }
         )
         
         return super().form_valid(form)
@@ -670,6 +696,18 @@ class BirdFamilyDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
             return False
         return has_permission(user, 'can_modify_species')
 
+    def handle_no_permission(self):
+        """Handle unauthorized access"""
+        if not self.request.user.is_authenticated:
+            messages.error(self.request, "Authentication required.")
+            return redirect("login")
+
+        from django.shortcuts import render
+        return render(self.request, '403.html', {
+            'message': 'Access denied. You do not have permission to delete bird families.',
+            'feature': 'Bird Family Management'
+        }, status=403)
+
     def delete(self, request, *args, **kwargs):
         family = self.get_object()
         
@@ -686,12 +724,19 @@ class BirdFamilyDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
         messages.success(request, f'Bird family "{family.display_name}" deleted successfully.')
         
         # Log activity
-        UserActivity.objects.create(
+        UserActivity.log_activity(
             user=request.user,
-            action='DELETE',
-            resource_type='BIRD_FAMILY',
-            resource_name=family.display_name,
-            details=f'Deleted bird family: {family.name}'
+            activity_type=UserActivity.ActivityType.ADMIN_ACTION,
+            description=f'Deleted bird family: {family.display_name} ({family.name})',
+            ip_address=request.META.get('REMOTE_ADDR'),
+            user_agent=request.META.get('HTTP_USER_AGENT', ''),
+            metadata={
+                'action': 'DELETE',
+                'resource_type': 'BIRD_FAMILY',
+                'family_id': str(family.id),
+                'family_name': family.name,
+                'display_name': family.display_name,
+            }
         )
         
         return super().delete(request, *args, **kwargs)
