@@ -87,16 +87,20 @@ class ImageUpload(models.Model):
         return f"{self.title} - {self.uploaded_by.employee_id}"
 
     def start_processing(self):
-        """Mark as Clarify stage started"""
-        self.upload_status = ProcessingStatus.CLARIFIED
+        """Mark processing as started (status remains CAPTURED during processing)"""
         self.processing_started_at = timezone.now()
-        self.save(update_fields=["upload_status", "processing_started_at"])
+        self.save(update_fields=["processing_started_at"])
+        # Keep status as CAPTURED during processing - will change to CLARIFIED after AI completes
 
     def complete_processing(self):
-        """Mark as Clarify stage completed"""
-        self.upload_status = ProcessingStatus.ORGANIZED
+        """Mark AI processing as completed - set to CLARIFIED, then immediately to ORGANIZED"""
+        # First mark as CLARIFIED (AI processing completed)
+        self.upload_status = ProcessingStatus.CLARIFIED
         self.processing_completed_at = timezone.now()
         self.save(update_fields=["upload_status", "processing_completed_at"])
+        # Then immediately move to ORGANIZED (results ready for review)
+        self.upload_status = ProcessingStatus.ORGANIZED
+        self.save(update_fields=["upload_status"])
 
     def mark_reviewed(self, decision, reviewer, notes=""):
         """Mark as Reflect stage completed"""

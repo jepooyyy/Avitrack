@@ -303,15 +303,14 @@ def start_processing(request, image_id):
         # Start processing
         image.start_processing()
 
-        # Process with AI
+        # Process with AI (this will call complete_processing() internally)
         result = process_image_with_ai(image)
 
         # Ensure the result is properly saved and committed
         if not result:
             raise RuntimeError("Processing completed but no result was created")
-
-        # Update image status to ORGANIZED
-        image.complete_processing()
+        
+        # Note: complete_processing() is already called inside process_image_with_ai()
 
         messages.success(
             request,
@@ -682,11 +681,22 @@ def review_results(request):
     """
     REFLECT Stage: Review AI processing results and make decisions
     Enhanced with pagination and better data fetching
+    
+    Access: ADMIN and SUPERADMIN only (expert judgment required)
     """
+    # Restrict review to ADMIN only (FIELD_WORKER cannot review - requires expert judgment)
+    if request.user.role not in ['SUPERADMIN', 'ADMIN']:
+        from django.contrib import messages
+        from django.shortcuts import render
+        messages.error(request, "Access denied. Reviewing AI results requires ADMIN privileges.")
+        return render(request, '403.html', {
+            'message': 'Access denied. Reviewing AI detection results requires expert judgment and ADMIN privileges.',
+            'feature': 'Image Review'
+        }, status=403)
+    
     from django.core.paginator import Paginator
     
-    # Get results that need review
-    # For admin users, show all pending results; for regular users, show only their own
+    # Get results that need review - ADMIN sees all pending results
     if request.user.role in ['SUPERADMIN', 'ADMIN']:
         pending_results = ProcessingResult.objects.filter(
             review_decision=ReviewDecision.PENDING
@@ -1001,7 +1011,19 @@ def delete_allocation(request, result_id):
 def allocate_results(request):
     """
     ENGAGE Stage: Allocate approved results to census data
+    
+    Access: ADMIN and SUPERADMIN only (requires census knowledge)
     """
+    # Restrict allocation to ADMIN only (FIELD_WORKER cannot allocate - requires census knowledge)
+    if request.user.role not in ['SUPERADMIN', 'ADMIN']:
+        from django.contrib import messages
+        from django.shortcuts import render
+        messages.error(request, "Access denied. Allocating results to census requires ADMIN privileges.")
+        return render(request, '403.html', {
+            'message': 'Access denied. Allocating image processing results to census records requires ADMIN privileges and census knowledge.',
+            'feature': 'Result Allocation'
+        }, status=403)
+    
     # Get results ready for allocation (only unallocated results)
     if request.user.role in ['SUPERADMIN', 'ADMIN']:
         ready_results = ProcessingResult.objects.filter(
