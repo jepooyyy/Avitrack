@@ -42,7 +42,8 @@ class RoleRestrictionMiddleware:
                 if current_path.startswith("/admin-system/"):
                     from django.contrib import messages
                     messages.error(request, "Access denied. Admin system access requires SUPERADMIN privileges.")
-                    return redirect("home")
+                    # Redirect to locations dashboard (main system) instead of QR code page
+                    return redirect("locations:dashboard")
 
         response = self.get_response(request)
         return response

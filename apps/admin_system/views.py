@@ -522,16 +522,15 @@ def roles_assignments(request):
                     warnings.append("⚠️ ADMIN role has User Management access. This is unusual - consider if this is intended.")
             
             elif role == 'FIELD_WORKER':
-                # Check if FIELD_WORKER has modification permissions
+                # Check if FIELD_WORKER has data modification permissions (these should be False)
+                # Note: can_generate_reports and can_process_images are allowed for FIELD_WORKER
                 modification_permissions = [
-                    permission.can_generate_reports,
                     permission.can_modify_species,
                     permission.can_add_sites,
                     permission.can_add_birds,
-                    permission.can_process_images,
                 ]
                 if any(modification_permissions):
-                    warnings.append("⚠️ FIELD_WORKER role has modification permissions. This contradicts their typical view-only role.")
+                    warnings.append("⚠️ FIELD_WORKER role has data modification permissions (modify species, add sites, add birds). Field workers should use Data Requests instead.")
                 
                 # Check if FIELD_WORKER has User Management (not recommended)
                 if permission.can_manage_users:
@@ -795,18 +794,55 @@ def user_permission_override(request, user_id):
         role_permission = None
     
     if request.method == 'POST':
+        # Check if this is a reset action
+        if 'reset_to_defaults' in request.POST:
+            # Reset all permissions to None (use role permissions)
+            # Use update() to bypass save() method and ensure None values are set correctly
+            try:
+                user_permission = UserPermission.objects.get(user=user)
+                permission_fields = [
+                    'can_generate_reports', 'can_modify_species', 'can_add_sites', 
+                    'can_add_birds', 'can_process_images', 'can_access_weather', 
+                    'can_access_analytics', 'can_manage_users'
+                ]
+                # Build update dict with None values
+                update_dict = {field: None for field in permission_fields}
+                # Use update() to ensure None values are set correctly on nullable BooleanFields
+                UserPermission.objects.filter(pk=user_permission.pk).update(**update_dict)
+                # Refresh to get updated state
+                user_permission.refresh_from_db()
+                messages.success(request, f"✅ Permissions reset to role defaults for {user.get_full_name()}")
+                log_admin_activity(
+                    request.user, 'UPDATE', 
+                    f'Reset permissions to role defaults for {user.get_full_name()}',
+                    'UserPermission', str(user_permission.id)
+                )
+            except UserPermission.DoesNotExist:
+                messages.info(request, f"No custom permissions to reset for {user.get_full_name()}")
+            
+            return redirect('admin_system:user_permission_override', user_id=user_id)
+        
         # Get or create user permission override
         user_permission, created = UserPermission.objects.get_or_create(user=user)
         
         # Update individual permissions
-        user_permission.can_generate_reports = request.POST.get('can_generate_reports') == 'on'
-        user_permission.can_modify_species = request.POST.get('can_modify_species') == 'on'
-        user_permission.can_add_sites = request.POST.get('can_add_sites') == 'on'
-        user_permission.can_add_birds = request.POST.get('can_add_birds') == 'on'
-        user_permission.can_process_images = request.POST.get('can_process_images') == 'on'
-        user_permission.can_access_weather = request.POST.get('can_access_weather') == 'on'
-        user_permission.can_access_analytics = request.POST.get('can_access_analytics') == 'on'
-        user_permission.can_manage_users = request.POST.get('can_manage_users') == 'on'
+        # When form is submitted, all permission fields are present in the form
+        # Checked checkbox = True (explicitly allow override)
+        # Unchecked checkbox = False (explicitly deny override)
+        # None (use role permission) is only achieved via "Reset to Role Defaults" button
+        permission_fields = [
+            'can_generate_reports', 'can_modify_species', 'can_add_sites', 
+            'can_add_birds', 'can_process_images', 'can_access_weather', 
+            'can_access_analytics', 'can_manage_users'
+        ]
+        
+        for field in permission_fields:
+            # With hidden inputs, field is always in POST:
+            # - Checkbox checked = POST contains ['on'] → True (explicitly allow override)
+            # - Checkbox unchecked = POST contains ['off'] → False (explicitly deny override)
+            # Note: None (use role permission) is only achieved via "Reset to Role Defaults" button
+            field_value = request.POST.get(field, 'off')
+            setattr(user_permission, field, field_value == 'on')
         
         user_permission.save()
         
@@ -843,7 +879,9 @@ def user_permission_override(request, user_id):
     if user_permission:
         for key in effective_permissions:
             if hasattr(user_permission, key):
-                effective_permissions[key] = getattr(user_permission, key)
+                user_override = getattr(user_permission, key)
+                if user_override is not None:  # Only override if explicitly set (not None)
+                    effective_permissions[key] = user_override
     
     # Create permission comparison data for template
     permission_comparison = []

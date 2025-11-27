@@ -109,8 +109,20 @@ def permission_required(permission_name, redirect_url=None, message=None, show_4
                 else:
                     # Use simple redirect with message (original behavior)
                     messages.error(request, error_message)
-                    # Use default redirect if none specified
-                    default_redirect = redirect_url or 'home'
+                    # Use default redirect if none specified - redirect to appropriate dashboard based on role
+                    if redirect_url:
+                        default_redirect = redirect_url
+                    else:
+                        # Determine appropriate dashboard based on user role
+                        if hasattr(request.user, 'role'):
+                            if request.user.role == 'SUPERADMIN':
+                                default_redirect = 'admin_system:admin_dashboard'
+                            else:
+                                # ADMIN and FIELD_WORKER go to locations dashboard (main system)
+                                default_redirect = 'locations:dashboard'
+                        else:
+                            # Fallback to locations dashboard
+                            default_redirect = 'locations:dashboard'
                     return redirect(default_redirect)
             
             return view_func(request, *args, **kwargs)
@@ -118,7 +130,7 @@ def permission_required(permission_name, redirect_url=None, message=None, show_4
     return decorator
 
 
-def permissions_required(permissions_list, redirect_url='home', message=None):
+def permissions_required(permissions_list, redirect_url=None, message=None):
     """
     Decorator to require multiple permissions (ALL must be true)
     """
@@ -133,14 +145,25 @@ def permissions_required(permissions_list, redirect_url='home', message=None):
                 if not has_permission(request.user, permission_name):
                     error_message = message or f"You do not have permission to access this feature."
                     messages.error(request, error_message)
-                    return redirect(redirect_url)
+                    # Determine appropriate redirect based on user role
+                    if redirect_url:
+                        target_redirect = redirect_url
+                    else:
+                        if hasattr(request.user, 'role'):
+                            if request.user.role == 'SUPERADMIN':
+                                target_redirect = 'admin_system:admin_dashboard'
+                            else:
+                                target_redirect = 'locations:dashboard'
+                        else:
+                            target_redirect = 'locations:dashboard'
+                    return redirect(target_redirect)
             
             return view_func(request, *args, **kwargs)
         return wrapper
     return decorator
 
 
-def any_permission_required(permissions_list, redirect_url='home', message=None):
+def any_permission_required(permissions_list, redirect_url=None, message=None):
     """
     Decorator to require any of multiple permissions (ANY can be true)
     """
@@ -156,7 +179,18 @@ def any_permission_required(permissions_list, redirect_url='home', message=None)
             if not has_any_permission:
                 error_message = message or f"You do not have permission to access this feature."
                 messages.error(request, error_message)
-                return redirect(redirect_url)
+                # Determine appropriate redirect based on user role
+                if redirect_url:
+                    target_redirect = redirect_url
+                else:
+                    if hasattr(request.user, 'role'):
+                        if request.user.role == 'SUPERADMIN':
+                            target_redirect = 'admin_system:admin_dashboard'
+                        else:
+                            target_redirect = 'locations:dashboard'
+                    else:
+                        target_redirect = 'locations:dashboard'
+                return redirect(target_redirect)
             
             return view_func(request, *args, **kwargs)
         return wrapper

@@ -147,8 +147,10 @@
                                         </div>
                                         <div class="col-md-6 mb-3">
                                             <div class="form-check">
+                                                <!-- Hidden input ensures field is always submitted (unchecked = False) -->
+                                                <input type="hidden" name="can_generate_reports" value="off">
                                                 <input class="form-check-input" type="checkbox" name="can_generate_reports" 
-                                                       id="can_generate_reports" {% if user_permission.can_generate_reports %}checked{% endif %}>
+                                                       id="can_generate_reports" value="on" {% if user_permission and user_permission.can_generate_reports %}checked{% endif %}>
                                                 <label class="form-check-label" for="can_generate_reports">
                                                     <strong>Generate Reports</strong>
                                                     <small class="text-muted d-block">Create and export analytical reports</small>
@@ -157,8 +159,9 @@
                                         </div>
                                         <div class="col-md-6 mb-3">
                                             <div class="form-check">
+                                                <input type="hidden" name="can_modify_species" value="off">
                                                 <input class="form-check-input" type="checkbox" name="can_modify_species" 
-                                                       id="can_modify_species" {% if user_permission.can_modify_species %}checked{% endif %}>
+                                                       id="can_modify_species" value="on" {% if user_permission and user_permission.can_modify_species %}checked{% endif %}>
                                                 <label class="form-check-label" for="can_modify_species">
                                                     <strong>Modify Species</strong>
                                                     <small class="text-muted d-block">Add, edit, and archive species data</small>
@@ -167,8 +170,9 @@
                                         </div>
                                         <div class="col-md-6 mb-3">
                                             <div class="form-check">
+                                                <input type="hidden" name="can_add_sites" value="off">
                                                 <input class="form-check-input" type="checkbox" name="can_add_sites" 
-                                                       id="can_add_sites" {% if user_permission.can_add_sites %}checked{% endif %}>
+                                                       id="can_add_sites" value="on" {% if user_permission and user_permission.can_add_sites %}checked{% endif %}>
                                                 <label class="form-check-label" for="can_add_sites">
                                                     <strong>Add Sites</strong>
                                                     <small class="text-muted d-block">Create and manage observation sites</small>
@@ -177,8 +181,9 @@
                                         </div>
                                         <div class="col-md-6 mb-3">
                                             <div class="form-check">
+                                                <input type="hidden" name="can_add_birds" value="off">
                                                 <input class="form-check-input" type="checkbox" name="can_add_birds" 
-                                                       id="can_add_birds" {% if user_permission.can_add_birds %}checked{% endif %}>
+                                                       id="can_add_birds" value="on" {% if user_permission and user_permission.can_add_birds %}checked{% endif %}>
                                                 <label class="form-check-label" for="can_add_birds">
                                                     <strong>Add Birds</strong>
                                                     <small class="text-muted d-block">Record bird observations and census data</small>
@@ -196,8 +201,9 @@
                                         </div>
                                         <div class="col-md-6 mb-3">
                                             <div class="form-check">
+                                                <input type="hidden" name="can_process_images" value="off">
                                                 <input class="form-check-input" type="checkbox" name="can_process_images" 
-                                                       id="can_process_images" {% if user_permission.can_process_images %}checked{% endif %}>
+                                                       id="can_process_images" value="on" {% if user_permission and user_permission.can_process_images %}checked{% endif %}>
                                                 <label class="form-check-label" for="can_process_images">
                                                     <strong>Process Images</strong>
                                                     <small class="text-muted d-block">Upload and process bird images with AI</small>
@@ -206,8 +212,9 @@
                                         </div>
                                         <div class="col-md-6 mb-3">
                                             <div class="form-check">
+                                                <input type="hidden" name="can_access_weather" value="off">
                                                 <input class="form-check-input" type="checkbox" name="can_access_weather" 
-                                                       id="can_access_weather" {% if user_permission.can_access_weather %}checked{% endif %}>
+                                                       id="can_access_weather" value="on" {% if user_permission and user_permission.can_access_weather %}checked{% endif %}>
                                                 <label class="form-check-label" for="can_access_weather">
                                                     <strong>Access Weather</strong>
                                                     <small class="text-muted d-block">View weather data and forecasts</small>
@@ -216,8 +223,9 @@
                                         </div>
                                         <div class="col-md-6 mb-3">
                                             <div class="form-check">
+                                                <input type="hidden" name="can_access_analytics" value="off">
                                                 <input class="form-check-input" type="checkbox" name="can_access_analytics" 
-                                                       id="can_access_analytics" {% if user_permission.can_access_analytics %}checked{% endif %}>
+                                                       id="can_access_analytics" value="on" {% if user_permission and user_permission.can_access_analytics %}checked{% endif %}>
                                                 <label class="form-check-label" for="can_access_analytics">
                                                     <strong>Access Analytics</strong>
                                                     <small class="text-muted d-block">View charts and data analysis</small>
@@ -226,8 +234,9 @@
                                         </div>
                                         <div class="col-md-6 mb-3">
                                             <div class="form-check">
+                                                <input type="hidden" name="can_manage_users" value="off">
                                                 <input class="form-check-input" type="checkbox" name="can_manage_users" 
-                                                       id="can_manage_users" {% if user_permission.can_manage_users %}checked{% endif %}>
+                                                       id="can_manage_users" value="on" {% if user_permission and user_permission.can_manage_users %}checked{% endif %}>
                                                 <label class="form-check-label" for="can_manage_users">
                                                     <strong>Manage Users</strong>
                                                     <small class="text-muted d-block">Create, edit, and manage user accounts</small>
@@ -243,9 +252,10 @@
                                         </a>
                                         <div>
                                             {% if user_permission %}
-                                            <a href="{% url 'admin_system:user_permission_override' user.id %}" class="btn btn-warning me-2">
+                                            <button type="submit" name="reset_to_defaults" value="1" class="btn btn-warning me-2" 
+                                                    onclick="return confirm('Are you sure you want to reset all permissions to role defaults? This will remove all custom overrides.');">
                                                 <i class="fas fa-undo me-2"></i>Reset to Role Defaults
-                                            </a>
+                                            </button>
                                             {% endif %}
                                             <button type="submit" class="btn btn-primary">
                                                 <i class="fas fa-save me-2"></i>Save Custom Permissions

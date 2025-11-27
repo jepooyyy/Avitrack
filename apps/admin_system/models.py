@@ -48,15 +48,15 @@ class RolePermission(models.Model):
                 self.can_access_analytics = True
                 self.can_manage_users = False
             elif self.role == 'FIELD_WORKER':
-                # FIELD_WORKER: View-only access by default
-                self.can_generate_reports = False
-                self.can_modify_species = False
-                self.can_add_sites = False
-                self.can_add_birds = False
-                self.can_process_images = False
-                self.can_access_weather = True
-                self.can_access_analytics = True
-                self.can_manage_users = False
+                # FIELD_WORKER: Can generate reports, process images, but view-only for data modification
+                self.can_generate_reports = True  # Can generate reports from their data
+                self.can_modify_species = False   # Cannot modify species (must request)
+                self.can_add_sites = False        # Cannot add sites (must request)
+                self.can_add_birds = False        # Cannot add census observations (must request)
+                self.can_process_images = True    # Can upload and process images (CAPTURE + CLARIFY stages)
+                self.can_access_weather = True    # Can view weather data
+                self.can_access_analytics = True  # Can view analytics
+                self.can_manage_users = False     # Cannot manage users
         
         # Always enforce SUPERADMIN User Management
         if self.role == 'SUPERADMIN':
