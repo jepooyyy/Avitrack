@@ -41,7 +41,7 @@
                                 {% endif %}
                                 <div>
                                     <h1 class="mb-1">{{ species.name }}</h1>
-                                    <p class="text-muted mb-2 fst-italic">{{ species.scientific_name }}</p>
+                                    <p class="text-muted mb-2 fst-italic">{{ species.scientific_name|default:"------" }}</p>
                                     {% if species.family %}
                                         <span class="badge bg-secondary">{{ species.family.display_name }}</span>
                                     {% endif %}
@@ -79,7 +79,7 @@
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label class="form-label fw-bold text-muted small">SCIENTIFIC NAME</label>
-                                <div class="fst-italic">{{ species.scientific_name }}</div>
+                                <div class="fst-italic">{{ species.scientific_name|default:"------" }}</div>
                             </div>
                         </div>
                         <div class="col-md-6">

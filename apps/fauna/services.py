@@ -38,6 +38,7 @@ class SpeciesMatcher:
         'black-tailed godwit': ['blacktailed godwit', 'black tailed godwit'],
         'asiatic dowitcher': ['asian dowitcher', 'dowitcher'],
         'barnes swallow': ['barn swallow', 'barn\'s swallow'],
+        'sharp-tailed sandpiper': ['sharp tailed sandpiper', 'sharp tail sandpiper', 'calidris acuminata'],
     }
     
     # Common words to ignore in matching

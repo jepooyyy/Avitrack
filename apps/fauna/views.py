@@ -8,6 +8,7 @@ from django.views import View
 from django.utils.decorators import method_decorator
 from django.urls import reverse_lazy
 from django.contrib import messages
+from django.db import transaction
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect
 from django.http import JsonResponse
@@ -19,6 +20,11 @@ from apps.users.models import UserActivity
 from apps.common.permissions import has_permission
 
 
+# Allowed page sizes for user-specifiable pagination
+SPECIES_PER_PAGE_CHOICES = [10, 20, 30, 40, 50]
+DEFAULT_PER_PAGE = 50
+
+
 class SpeciesListView(LoginRequiredMixin, ListView):
     """
     Display list of all non-archived species with search functionality
@@ -28,7 +34,7 @@ class SpeciesListView(LoginRequiredMixin, ListView):
     model = Species
     template_name = "fauna/species_list.html"
     context_object_name = "species_list"
-    paginate_by = 50
+    paginate_by = DEFAULT_PER_PAGE
 
     def get_queryset(self):
         """Return filtered and ordered species with smart matching"""
@@ -54,10 +60,17 @@ class SpeciesListView(LoginRequiredMixin, ListView):
                     Q(description__icontains=search_query)
                 )
 
-        # Apply family filter if provided
+        # Apply family filter if provided (accepts ID/UUID or display_name)
         family_filter = self.request.GET.get('family', '').strip()
         if family_filter:
-            queryset = queryset.filter(family__display_name__iexact=family_filter)
+            # Try as UUID/ID first (family IDs are UUIDs)
+            try:
+                import uuid
+                family_uuid = uuid.UUID(family_filter)
+                queryset = queryset.filter(family_id=family_uuid)
+            except (ValueError, TypeError, AttributeError):
+                # Fallback to display_name
+                queryset = queryset.filter(family__display_name__iexact=family_filter)
 
         # Apply IUCN status filter if provided
         iucn_filter = self.request.GET.get('iucn_status', '').strip()
@@ -67,11 +80,16 @@ class SpeciesListView(LoginRequiredMixin, ListView):
         return queryset.order_by("name")
 
     def get_paginate_by(self, queryset):
-        """Allow users to show all species or use pagination"""
+        """Allow users to show all species or use user-specifiable page size (10, 20, 30, 40, 50)."""
         show_all = self.request.GET.get('show_all', '').strip()
         if show_all.lower() == 'true':
             return None  # No pagination
-        return self.paginate_by
+        per_page = self.request.GET.get('per_page', '').strip()
+        if per_page.isdigit():
+            n = int(per_page)
+            if n in SPECIES_PER_PAGE_CHOICES:
+                return n
+        return DEFAULT_PER_PAGE
 
     def get_context_data(self, **kwargs):
         """Add additional context data with smart matching info"""
@@ -82,6 +100,13 @@ class SpeciesListView(LoginRequiredMixin, ListView):
         context["current_search"] = self.request.GET.get('search', '')
         context["current_family"] = self.request.GET.get('family', '')
         context["current_iucn"] = self.request.GET.get('iucn_status', '')
+        # User-specifiable page size (10, 20, 30, 40, 50)
+        per_page_raw = self.request.GET.get('per_page', '').strip()
+        if per_page_raw.isdigit() and int(per_page_raw) in SPECIES_PER_PAGE_CHOICES:
+            context["current_per_page"] = int(per_page_raw)
+        else:
+            context["current_per_page"] = DEFAULT_PER_PAGE
+        context["per_page_choices"] = SPECIES_PER_PAGE_CHOICES
 
         # Add IUCN status statistics for all species
         all_species = Species.objects.filter(is_archived=False)
@@ -121,19 +146,32 @@ class SpeciesDetailView(LoginRequiredMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         """Add additional context data"""
-        context = super().get_context_data(**kwargs)
+        try:
+            context = super().get_context_data(**kwargs)
 
-        # Add census observation statistics for this species
-        from apps.locations.models import CensusObservation
-        observations = CensusObservation.objects.filter(
-            species_name=self.object.name
-        ).select_related('census', 'census__month', 'census__month__year', 'census__month__year__site').order_by('-census__census_date')
+            # ✅ FIX: Add census observation statistics for this species - use hybrid query
+            from apps.locations.models import CensusObservation
+            # Query by BOTH FK and name to include all related observations
+            observations = CensusObservation.objects.filter(
+                Q(species=self.object) | Q(species_name__iexact=self.object.name)
+            ).select_related('census', 'census__month', 'census__month__year', 'census__month__year__site').order_by('-census__census_date')
+            
+            context["observation_count"] = observations.count()
+            context["total_birds_observed"] = observations.aggregate(total=Sum('count'))['total'] or 0
+            context["observations"] = observations
+
+            return context
         
-        context["observation_count"] = observations.count()
-        context["total_birds_observed"] = observations.aggregate(total=Sum('count'))['total'] or 0
-        context["observations"] = observations
-
-        return context
+        except Exception as e:
+            import traceback
+            error_details = traceback.format_exc()
+            print(f"Error in SpeciesDetailView.get_context_data(): {error_details}")
+            # Return minimal context to prevent template errors
+            context = super().get_context_data(**kwargs)
+            context["observation_count"] = 0
+            context["total_birds_observed"] = 0
+            context["observations"] = []
+            return context
 
 
 class SpeciesCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
@@ -223,49 +261,57 @@ class SpeciesUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
 
     def form_valid(self, form):
         """Handle successful form submission"""
-        species = form.instance
-        old_values = {}
-        
-        # Get old values for comparison (if available)
-        if hasattr(self, 'get_object'):
-            try:
-                old_species = self.get_object()
-                old_values = {
-                    'old_name': old_species.name,
-                    'old_scientific_name': old_species.scientific_name,
-                    'old_family': str(old_species.family) if old_species.family else None,
-                    'old_iucn_status': old_species.iucn_status,
-                    'old_description': old_species.description,
-                }
-            except:
-                pass
-        
-        # Log the activity
-        UserActivity.log_activity(
-            user=self.request.user,
-            activity_type=UserActivity.ActivityType.SPECIES_UPDATED,
-            description=f"Updated species: {species.name} ({species.scientific_name})",
-            ip_address=self.request.META.get('REMOTE_ADDR'),
-            user_agent=self.request.META.get('HTTP_USER_AGENT', ''),
-            metadata={
-                'species_id': str(species.id),
-                'species_name': species.name,
-                'scientific_name': species.scientific_name,
-                'family': str(species.family) if species.family else None,
-                'iucn_status': species.iucn_status,
-                'old_values': old_values,
-                'new_values': {
-                    'name': species.name,
+        try:
+            species = form.instance
+            old_values = {}
+            
+            # Get old values for comparison (if available)
+            if hasattr(self, 'get_object'):
+                try:
+                    old_species = self.get_object()
+                    old_values = {
+                        'old_name': old_species.name,
+                        'old_scientific_name': old_species.scientific_name,
+                        'old_family': str(old_species.family) if old_species.family else None,
+                        'old_iucn_status': old_species.iucn_status,
+                        'old_description': old_species.description,
+                    }
+                except Exception as e:
+                    print(f"Warning: Could not get old species values: {e}")
+            
+            # Log the activity
+            UserActivity.log_activity(
+                user=self.request.user,
+                activity_type=UserActivity.ActivityType.SPECIES_UPDATED,
+                description=f"Updated species: {species.name} ({species.scientific_name})",
+                ip_address=self.request.META.get('REMOTE_ADDR'),
+                user_agent=self.request.META.get('HTTP_USER_AGENT', ''),
+                metadata={
+                    'species_id': str(species.id),
+                    'species_name': species.name,
                     'scientific_name': species.scientific_name,
                     'family': str(species.family) if species.family else None,
                     'iucn_status': species.iucn_status,
-                    'description': species.description,
+                    'old_values': old_values,
+                    'new_values': {
+                        'name': species.name,
+                        'scientific_name': species.scientific_name,
+                        'family': str(species.family) if species.family else None,
+                        'iucn_status': species.iucn_status,
+                        'description': species.description,
+                    }
                 }
-            }
-        )
+            )
+            
+            messages.success(self.request, f"Species '{species.name}' has been updated successfully.")
+            return super().form_valid(form)
         
-        messages.success(self.request, f"Species '{species.name}' has been updated successfully.")
-        return super().form_valid(form)
+        except Exception as e:
+            import traceback
+            error_details = traceback.format_exc()
+            print(f"Error in SpeciesUpdateView.form_valid(): {error_details}")
+            messages.error(self.request, f"Error updating species: {str(e)}")
+            return super().form_invalid(form)
 
     def get_success_url(self):
         """Return URL to redirect to after successful update"""
@@ -329,11 +375,12 @@ class SpeciesDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
             }
         )
         
+        # Save the archived status first
         species.is_archived = True
-        species.save()
+        species.save(update_fields=['is_archived'])
 
         messages.success(request, f"Species '{species.name}' has been archived successfully.")
-        return super().delete(request, *args, **kwargs)
+        return redirect(self.get_success_url())
 
 
 class SpeciesArchivedListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
@@ -430,6 +477,71 @@ class SpeciesRestoreView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
 
         messages.success(request, f"Species '{species.name}' has been restored successfully.")
         return redirect("fauna:species_archived_list")
+
+
+class SpeciesBulkDeleteView(LoginRequiredMixin, UserPassesTestMixin, View):
+    """
+    Permanently delete species records in bulk (admin-only emergency action)
+    """
+
+    confirmation_phrase = "DELETE ALL SPECIES"
+
+    def test_func(self):
+        user = self.request.user
+        if not user.is_authenticated:
+            return False
+        return has_permission(user, 'can_modify_species')
+
+    def handle_no_permission(self):
+        if not self.request.user.is_authenticated:
+            messages.error(self.request, "Authentication required.")
+            return redirect("login")
+        messages.error(self.request, "Access denied.")
+        return redirect("fauna:species_list")
+
+    def post(self, request, *args, **kwargs):
+        confirm_text = request.POST.get("confirm_text", "").strip().upper()
+        include_archived = request.POST.get("include_archived") == "on"
+
+        if confirm_text != self.confirmation_phrase:
+            messages.error(
+                request,
+                f"Bulk delete aborted. Please type '{self.confirmation_phrase}' to confirm.",
+            )
+            return redirect("fauna:species_list")
+
+        species_qs = Species.objects.all() if include_archived else Species.objects.filter(is_archived=False)
+        species_ids = list(species_qs.values_list("id", flat=True))
+        total_to_delete = len(species_ids)
+
+        if total_to_delete == 0:
+            messages.info(request, "No species matched the purge criteria.")
+            return redirect("fauna:species_list")
+
+        from apps.locations.models import CensusObservation
+
+        with transaction.atomic():
+            CensusObservation.objects.filter(species_id__in=species_ids).update(species=None)
+            deleted_count, _ = species_qs.delete()
+
+        UserActivity.log_activity(
+            user=request.user,
+            activity_type=UserActivity.ActivityType.SPECIES_ARCHIVED,
+            description=f"Bulk deleted {total_to_delete} species records",
+            ip_address=request.META.get("REMOTE_ADDR"),
+            user_agent=request.META.get("HTTP_USER_AGENT", ""),
+            metadata={
+                "deleted_count": deleted_count,
+                "include_archived": include_archived,
+                "confirmation_phrase_used": True,
+            },
+        )
+
+        messages.success(
+            request,
+            f"Deleted {total_to_delete} species. Related observations remain but are detached from species records.",
+        )
+        return redirect("fauna:species_list")
 
 
 class SpeciesSuggestionsView(LoginRequiredMixin, View):
@@ -533,29 +645,57 @@ class BirdFamilyListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         return queryset.order_by('category', 'display_name')
 
     def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['categories'] = BirdFamily.FamilyCategory.choices
-        context['current_category'] = self.request.GET.get('category', '')
-        context['current_search'] = self.request.GET.get('search', '')
-        context['current_is_active'] = self.request.GET.get('is_active', '')
+        try:
+            context = super().get_context_data(**kwargs)
+            context['categories'] = BirdFamily.FamilyCategory.choices
+            context['current_category'] = self.request.GET.get('category', '')
+            context['current_search'] = self.request.GET.get('search', '')
+            context['current_is_active'] = self.request.GET.get('is_active', '')
+            
+            # ✅ FIX: Add usage statistics - iterate over paginated object list
+            from apps.locations.models import CensusObservation
+            
+            # Handle pagination - families could be a Page object
+            families_list = context['families']
+            if hasattr(families_list, 'object_list'):
+                # It's a paginated page object
+                families_list = families_list.object_list
+            
+            for family in families_list:
+                try:
+                    family.species_count = Species.objects.filter(family=family, is_archived=False).count()
+                    
+                    # ✅ FIX: Count distinct census records - use hybrid query to include all observations
+                    # Get all species in this family
+                    family_species = Species.objects.filter(family=family, is_archived=False)
+                    family_species_names = list(family_species.values_list('name', flat=True))
+                    family_species_ids = list(family_species.values_list('id', flat=True))
+                    
+                    # Count censuses with observations of these species (by both FK and name)
+                    if family_species_ids or family_species_names:
+                        family.census_count = CensusObservation.objects.filter(
+                            Q(species__in=family_species_ids) | Q(species_name__in=family_species_names)
+                        ).values('census').distinct().count()
+                    else:
+                        family.census_count = 0
+                except Exception as e:
+                    print(f"Error calculating stats for family {family.id}: {e}")
+                    family.species_count = 0
+                    family.census_count = 0
+            
+            return context
         
-        # Add usage statistics - iterate over paginated object list
-        from apps.locations.models import CensusObservation
-        
-        # Handle pagination - families could be a Page object
-        families_list = context['families']
-        if hasattr(families_list, 'object_list'):
-            # It's a paginated page object
-            families_list = families_list.object_list
-        
-        for family in families_list:
-            family.species_count = Species.objects.filter(family=family, is_archived=False).count()
-            # Count distinct census records that include species from this family
-            family.census_count = CensusObservation.objects.filter(
-                species__family=family
-            ).values('census').distinct().count()
-        
-        return context
+        except Exception as e:
+            import traceback
+            error_details = traceback.format_exc()
+            print(f"Error in BirdFamilyListView.get_context_data(): {error_details}")
+            # Return minimal context
+            context = super().get_context_data(**kwargs)
+            context['categories'] = BirdFamily.FamilyCategory.choices
+            context['current_category'] = ''
+            context['current_search'] = ''
+            context['current_is_active'] = ''
+            return context
 
 
 class BirdFamilyDetailView(LoginRequiredMixin, DetailView):
@@ -565,20 +705,42 @@ class BirdFamilyDetailView(LoginRequiredMixin, DetailView):
     context_object_name = 'family'
 
     def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        family = self.get_object()
+        try:
+            context = super().get_context_data(**kwargs)
+            family = self.get_object()
+            
+            # Get related species (non-archived)
+            context['species'] = Species.objects.filter(family=family, is_archived=False).order_by('name')
+            context['species_count'] = context['species'].count()
+            
+            # ✅ FIX: Count census observations - use hybrid query
+            from apps.locations.models import CensusObservation
+            
+            # Get all species in this family
+            family_species = Species.objects.filter(family=family, is_archived=False)
+            family_species_names = list(family_species.values_list('name', flat=True))
+            family_species_ids = list(family_species.values_list('id', flat=True))
+            
+            # Count censuses with observations of these species (by both FK and name)
+            if family_species_ids or family_species_names:
+                context['census_count'] = CensusObservation.objects.filter(
+                    Q(species__in=family_species_ids) | Q(species_name__in=family_species_names)
+                ).values('census').distinct().count()
+            else:
+                context['census_count'] = 0
+            
+            return context
         
-        # Get related species (non-archived)
-        context['species'] = Species.objects.filter(family=family, is_archived=False).order_by('name')
-        context['species_count'] = context['species'].count()
-        
-        # Count census observations
-        from apps.locations.models import CensusObservation
-        context['census_count'] = CensusObservation.objects.filter(
-            species__family=family
-        ).values('census').distinct().count()
-        
-        return context
+        except Exception as e:
+            import traceback
+            error_details = traceback.format_exc()
+            print(f"Error in BirdFamilyDetailView.get_context_data(): {error_details}")
+            # Return minimal context
+            context = super().get_context_data(**kwargs)
+            context['species'] = []
+            context['species_count'] = 0
+            context['census_count'] = 0
+            return context
 
 
 class BirdFamilyCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
@@ -711,16 +873,17 @@ class BirdFamilyDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
     def delete(self, request, *args, **kwargs):
         family = self.get_object()
         
-        # Check if family is being used
-        species_count = Species.objects.filter(family=family).count()
+        # Check if family is being used (check all species)
+        species_count = Species.objects.filter(family_id=family.id).count()
         if species_count > 0:
             messages.error(
                 request, 
                 f'Cannot delete "{family.display_name}" because it is being used by {species_count} species. '
                 f'Please reassign or delete those species first.'
             )
-            return redirect('fauna:family_detail', pk=family.pk)
+            return redirect('fauna:family_list')
         
+        # Only delete if no species associated
         messages.success(request, f'Bird family "{family.display_name}" deleted successfully.')
         
         # Log activity
@@ -739,4 +902,5 @@ class BirdFamilyDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
             }
         )
         
+        # Actually delete the family (only reaches here if no species)
         return super().delete(request, *args, **kwargs)

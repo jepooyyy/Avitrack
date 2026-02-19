@@ -67,7 +67,7 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-bold text-muted small">SCIENTIFIC NAME</label>
-                            <div class="fst-italic">{{ object.scientific_name }}</div>
+                            <div class="fst-italic">{{ object.scientific_name|default:"------" }}</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-bold text-muted small">FAMILY</label>

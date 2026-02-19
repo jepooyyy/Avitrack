@@ -103,7 +103,7 @@
                                 </div>
                             </td>
                             <td class="fst-italic text-muted">
-                                {{ species.scientific_name|default:"-" }}
+                                <span class="fst-italic">{{ species.scientific_name|default:"------" }}</span>
                             </td>
                             <td>
                                 <span class="badge bg-light text-dark">{{ species.family.display_name|default:"-" }}</span>

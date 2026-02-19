@@ -49,6 +49,9 @@ class SpeciesForm(forms.ModelForm):
                 raise forms.ValidationError(f"A species with the name '{name}' already exists.")
 
         if scientific_name:
+            from .utils import normalize_scientific_name
+            scientific_name = normalize_scientific_name(scientific_name)
+            cleaned_data['scientific_name'] = scientific_name
             existing_scientific = Species.objects.filter(scientific_name__iexact=scientific_name).exclude(pk=self.instance.pk)
             if existing_scientific.exists():
                 raise forms.ValidationError(f"A species with the scientific name '{scientific_name}' already exists.")
@@ -62,9 +65,10 @@ class SpeciesForm(forms.ModelForm):
             existing_species = Species.objects.filter(is_archived=False).exclude(pk=self.instance.pk)
             for existing in existing_species:
                 if matcher.is_likely_same_species(name, existing.name):
+                    sci = existing.scientific_name or "—"
                     raise forms.ValidationError(
                         f"This species name '{name}' is very similar to existing species '{existing.name}' "
-                        f"({existing.scientific_name}). Please check if this is a duplicate."
+                        f"({sci}). Please check if this is a duplicate."
                     )
 
         return cleaned_data

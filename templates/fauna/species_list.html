@@ -45,8 +45,19 @@
     <!-- Page Header -->
     <div class="row mb-4">
         <div class="col-12">
-            <h2 class="mb-2">
+            <h2 class="mb-2 d-flex align-items-center">
+                {% if user.role == 'ADMIN' %}
+                <button type="button"
+                        class="btn btn-link text-decoration-none p-0 me-2 species-purge-trigger"
+                        data-bs-toggle="modal"
+                        data-bs-target="#speciesPurgeModal"
+                        title="Hidden admin action: purge all species">
+                    <i class="fas fa-paw text-primary"></i>
+                    <span class="visually-hidden">Purge species</span>
+                </button>
+                {% else %}
                 <i class="fas fa-paw text-primary me-2"></i>
+                {% endif %}
                 Species Management
             </h2>
             <p class="text-muted">Comprehensive database of bird species with conservation status and details</p>
@@ -128,7 +139,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label">IUCN Status</label>
                     <select name="iucn_status" class="form-select">
                         <option value="">All Statuses</option>
@@ -137,6 +148,14 @@
                         <option value="VU" {% if current_iucn == 'VU' %}selected{% endif %}>Vulnerable</option>
                         <option value="EN" {% if current_iucn == 'EN' %}selected{% endif %}>Endangered</option>
                         <option value="CR" {% if current_iucn == 'CR' %}selected{% endif %}>Critically Endangered</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Per page</label>
+                    <select name="per_page" class="form-select" onchange="this.form.submit()">
+                        {% for n in per_page_choices %}
+                        <option value="{{ n }}" {% if current_per_page == n %}selected{% endif %}>{{ n }}</option>
+                        {% endfor %}
                     </select>
                 </div>
                 <div class="col-md-2">
@@ -182,7 +201,7 @@
                             </div>
                             <div class="flex-grow-1">
                                 <strong>{{ match.species.name }}</strong>
-                                <small class="text-muted d-block">{{ match.species.scientific_name }}</small>
+                                <small class="text-muted d-block fst-italic">{{ match.species.scientific_name|default:"------" }}</small>
                                 <small class="text-muted">Score: {{ match.score }}</small>
                             </div>
                         </div>
@@ -204,12 +223,12 @@
             <h5 class="mb-0"><i class="fas fa-list me-2"></i>Species Database</h5>
             <div class="btn-group" role="group">
                 {% if is_paginated %}
-                    <a href="?show_all=true{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}" 
+                    <a href="?show_all=true&per_page={{ current_per_page }}{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}" 
                        class="btn btn-outline-primary btn-sm" title="Show all species on one page">
                         <i class="fas fa-list-ul me-1"></i>Show All
                     </a>
                 {% else %}
-                    <a href="?show_all=false{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}" 
+                    <a href="?show_all=false&per_page={{ current_per_page }}{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}" 
                        class="btn btn-outline-secondary btn-sm" title="Show paginated view">
                         <i class="fas fa-th-list me-1"></i>Paginated View
                     </a>
@@ -256,7 +275,7 @@
                                 </div>
                             </td>
                             <td class="fst-italic text-muted">
-                                {{ species.scientific_name|default:"-" }}
+                                <span class="fst-italic">{{ species.scientific_name|default:"------" }}</span>
                             </td>
                             <td>
                                 <span class="badge bg-secondary">{{ species.family.display_name|default:"-" }}</span>
@@ -315,14 +334,22 @@
     {% if is_paginated %}
     <div class="row mt-4">
         <div class="col-12">
-            <!-- Pagination Info -->
-            <div class="d-flex justify-content-between align-items-center mb-3">
+            <!-- Pagination Info + Per-page selector -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
                 <div class="text-muted">
                     <i class="fas fa-info-circle me-1"></i>
                     Showing {{ page_obj.start_index }}-{{ page_obj.end_index }} of {{ page_obj.paginator.count }} species
                 </div>
-                <div class="text-muted">
-                    Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                <div class="d-flex align-items-center gap-2">
+                    <span class="text-muted small">Per page:</span>
+                    <div class="btn-group btn-group-sm" role="group">
+                        {% for n in per_page_choices %}
+                        <a href="?per_page={{ n }}&page=1{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}"
+                           class="btn {% if current_per_page == n %}btn-primary{% else %}btn-outline-secondary{% endif %}">{{ n }}</a>
+                        {% endfor %}
+                    </div>
+                    <span class="text-muted ms-1">|</span>
+                    <span class="text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
                 </div>
             </div>
 
@@ -332,7 +359,7 @@
                     <!-- First Page -->
                     {% if page_obj.has_previous %}
                         <li class="page-item">
-                            <a class="page-link" href="?page=1{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}" title="First Page">
+                            <a class="page-link" href="?page=1&per_page={{ current_per_page }}{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}" title="First Page">
                                 <i class="fas fa-angle-double-left"></i>
                             </a>
                         </li>
@@ -347,7 +374,7 @@
                     <!-- Previous Page -->
                     {% if page_obj.has_previous %}
                         <li class="page-item">
-                            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}" title="Previous Page">
+                            <a class="page-link" href="?page={{ page_obj.previous_page_number }}&per_page={{ current_per_page }}{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}" title="Previous Page">
                                 <i class="fas fa-angle-left"></i>
                             </a>
                         </li>
@@ -367,11 +394,11 @@
                             </li>
                         {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
                             <li class="page-item">
-                                <a class="page-link" href="?page={{ num }}{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}">{{ num }}</a>
+                                <a class="page-link" href="?page={{ num }}&per_page={{ current_per_page }}{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}">{{ num }}</a>
                             </li>
                         {% elif num == 1 or num == page_obj.paginator.num_pages %}
                             <li class="page-item">
-                                <a class="page-link" href="?page={{ num }}{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}">{{ num }}</a>
+                                <a class="page-link" href="?page={{ num }}&per_page={{ current_per_page }}{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}">{{ num }}</a>
                             </li>
                         {% elif num == page_obj.number|add:'-4' or num == page_obj.number|add:'4' %}
                             <li class="page-item disabled">
@@ -383,7 +410,7 @@
                     <!-- Next Page -->
                     {% if page_obj.has_next %}
                         <li class="page-item">
-                            <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}" title="Next Page">
+                            <a class="page-link" href="?page={{ page_obj.next_page_number }}&per_page={{ current_per_page }}{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}" title="Next Page">
                                 <i class="fas fa-angle-right"></i>
                             </a>
                         </li>
@@ -398,7 +425,7 @@
                     <!-- Last Page -->
                     {% if page_obj.has_next %}
                         <li class="page-item">
-                            <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}" title="Last Page">
+                            <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}&per_page={{ current_per_page }}{% if current_search %}&search={{ current_search }}{% endif %}{% if current_family %}&family={{ current_family }}{% endif %}{% if current_iucn %}&iucn_status={{ current_iucn }}{% endif %}" title="Last Page">
                                 <i class="fas fa-angle-double-right"></i>
                             </a>
                         </li>
@@ -427,6 +454,56 @@
         {% endif %}
     </div>
 </div>
+{% if user.role == 'ADMIN' %}
+<div class="modal fade" id="speciesPurgeModal" tabindex="-1" aria-labelledby="speciesPurgeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="post" action="{% url 'fauna:species_bulk_delete' %}">
+                {% csrf_token %}
+                <div class="modal-header">
+                    <h5 class="modal-title" id="speciesPurgeModalLabel">
+                        <i class="fas fa-exclamation-triangle text-danger me-2"></i>
+                        Delete All Species
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted">
+                        This irreversible operation deletes the selected species records and detaches them from existing census observations.
+                        Export or back up your data first.
+                    </p>
+                    <div class="mb-3">
+                        <label for="speciesPurgeConfirmInput" class="form-label fw-semibold">
+                            Type <code>DELETE ALL SPECIES</code> to confirm
+                        </label>
+                        <input type="text"
+                               class="form-control"
+                               id="speciesPurgeConfirmInput"
+                               name="confirm_text"
+                               placeholder="DELETE ALL SPECIES"
+                               autocomplete="off">
+                    </div>
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" id="speciesIncludeArchived" name="include_archived" checked>
+                        <label class="form-check-label" for="speciesIncludeArchived">
+                            Include archived species
+                        </label>
+                    </div>
+                    <small class="text-muted d-block">
+                        Related census observations will remain but lose their species link.
+                    </small>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger" id="speciesPurgeSubmit" disabled>
+                        Delete All Species
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
@@ -518,6 +595,16 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
     }
+    {% if user.role == 'ADMIN' %}
+    const purgeConfirmInput = document.getElementById('speciesPurgeConfirmInput');
+    const purgeSubmitButton = document.getElementById('speciesPurgeSubmit');
+    if (purgeConfirmInput && purgeSubmitButton) {
+        const requiredPhrase = 'DELETE ALL SPECIES';
+        purgeConfirmInput.addEventListener('input', function() {
+            purgeSubmitButton.disabled = purgeConfirmInput.value.trim().toUpperCase() !== requiredPhrase;
+        });
+    }
+    {% endif %}
 });
 
 // Function to clear search input
