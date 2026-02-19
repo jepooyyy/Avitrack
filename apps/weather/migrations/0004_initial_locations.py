@@ -10,14 +10,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RemoveIndex(
-            model_name='fieldworkschedule',
-            name='weather_fie_site_id_f58099_idx',
-        ),
-        migrations.RemoveIndex(
-            model_name='weatherforecast',
-            name='weather_wea_site_id_4554ac_idx',
-        ),
+        # Indexes on 'site' field don't exist yet (will be added in migration 0005)
         migrations.AlterUniqueTogether(
             name='weatherforecast',
             unique_together=set(),

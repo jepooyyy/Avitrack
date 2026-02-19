@@ -9,11 +9,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RenameIndex(
-            model_name="fieldworkschedule",
-            new_name="weather_fie_site_id_f58099_idx",
-            old_name="weather_fiel_site_id_123456_idx",
-        ),
+        # Only rename indexes that actually exist (site indexes were removed from 0001)
         migrations.RenameIndex(
             model_name="fieldworkschedule",
             new_name="weather_fie_status_4419cc_idx",
@@ -28,11 +24,6 @@ class Migration(migrations.Migration):
             model_name="weatheralert",
             new_name="weather_wea_valid_f_b7e9d6_idx",
             old_name="weather_wea_valid_f_123456_idx",
-        ),
-        migrations.RenameIndex(
-            model_name="weatherforecast",
-            new_name="weather_wea_site_id_4554ac_idx",
-            old_name="weather_wea_site_id_123456_idx",
         ),
         migrations.RenameIndex(
             model_name="weatherforecast",

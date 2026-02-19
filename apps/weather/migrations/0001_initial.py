@@ -137,7 +137,8 @@ class Migration(migrations.Migration):
                 "verbose_name": "Weather Forecast",
                 "verbose_name_plural": "Weather Forecasts",
                 "ordering": ["forecast_date", "forecast_time"],
-                "unique_together": {("site", "forecast_date", "forecast_time")},
+                # unique_together will be set after site field is added in migration 0005
+                # "unique_together": {("site", "forecast_date", "forecast_time")},
             },
         ),
         migrations.CreateModel(
@@ -287,12 +288,7 @@ class Migration(migrations.Migration):
                 "ordering": ["-issued_at", "severity"],
             },
         ),
-        migrations.AddIndex(
-            model_name="weatherforecast",
-            index=models.Index(
-                fields=["site", "forecast_date"], name="weather_wea_site_id_123456_idx"
-            ),
-        ),
+        # Indexes on 'site' field will be added in migration 0005 after site field is added
         migrations.AddIndex(
             model_name="weatherforecast",
             index=models.Index(
@@ -303,12 +299,6 @@ class Migration(migrations.Migration):
             model_name="weatherforecast",
             index=models.Index(
                 fields=["api_source", "created_at"], name="weather_wea_api_so_123456_idx"
-            ),
-        ),
-        migrations.AddIndex(
-            model_name="fieldworkschedule",
-            index=models.Index(
-                fields=["site", "planned_date"], name="weather_fiel_site_id_123456_idx"
             ),
         ),
         migrations.AddIndex(
