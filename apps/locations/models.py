@@ -214,8 +214,8 @@ class Site(OptimizableImageMixin):
         super().save(*args, **kwargs)
 
     def get_years_with_census(self):
-        """Get all years that have census data for this site (oldest first by default)."""
-        return CensusYear.objects.filter(site=self).order_by('year')
+        """Get all non-archived years that have census data for this site (oldest first by default)."""
+        return CensusYear.objects.filter(site=self, is_archived=False).order_by('year')
     
     def archive(self, user=None):
         """Archive this site"""
@@ -262,15 +262,29 @@ class CensusYear(models.Model):
         return f"{self.site.name} - {self.year}"
 
     def get_months_with_census(self):
-        """Get all months that have census data for this year"""
-        return CensusMonth.objects.filter(year=self).order_by('month')
+        """Get all non-archived months that have census data for this year"""
+        return CensusMonth.objects.filter(year=self, is_archived=False).order_by('month')
 
     def update_summary(self):
         """Update summary statistics for this year"""
-        months = self.get_months_with_census()
+        months = self.get_months_with_census()  # Now excludes archived
         self.total_census_count = sum(month.total_census_count for month in months)
         self.total_birds_recorded = sum(month.total_birds_recorded for month in months)
-        self.total_species_recorded = sum(month.total_species_recorded for month in months)
+        
+        # ✅ FIX: Count distinct species across all months in this year (not sum)
+        # Get all observations from all censuses in all months of this year
+        all_observations = CensusObservation.objects.filter(
+            census__month__year=self,
+            census__month__is_archived=False,
+            census__is_archived=False,
+            is_archived=False
+        )
+        
+        # Count distinct species by name (handles NULL FK)
+        species_with_fk = all_observations.exclude(species__isnull=True).values('species').distinct().count()
+        species_without_fk = all_observations.filter(species__isnull=True).values('species_name').distinct().count()
+        self.total_species_recorded = species_with_fk + species_without_fk
+        
         self.save(update_fields=['total_census_count', 'total_birds_recorded', 'total_species_recorded', 'updated_at'])
 
     def archive(self, user=None):
@@ -324,15 +338,27 @@ class CensusMonth(models.Model):
         return f"{self.year.site.name} - {self.get_month_display()} {self.year.year}"
 
     def get_census_records(self):
-        """Get all census records for this month"""
-        return Census.objects.filter(month=self).order_by('census_date')
+        """Get all non-archived census records for this month"""
+        return Census.objects.filter(month=self, is_archived=False).order_by('census_date')
 
     def update_summary(self):
         """Update summary statistics for this month"""
-        census_records = self.get_census_records()
+        census_records = self.get_census_records()  # Now excludes archived
         self.total_census_count = census_records.count()
         self.total_birds_recorded = sum(census.total_birds for census in census_records)
-        self.total_species_recorded = sum(census.total_species for census in census_records)
+        
+        # ✅ FIX: Count distinct species across all censuses in this month (not sum)
+        # Get all observations from all censuses in this month
+        all_observations = CensusObservation.objects.filter(
+            census__in=census_records,
+            is_archived=False
+        )
+        
+        # Count distinct species by name (handles NULL FK)
+        species_with_fk = all_observations.exclude(species__isnull=True).values('species').distinct().count()
+        species_without_fk = all_observations.filter(species__isnull=True).values('species_name').distinct().count()
+        self.total_species_recorded = species_with_fk + species_without_fk
+        
         self.save(update_fields=['total_census_count', 'total_birds_recorded', 'total_species_recorded', 'updated_at'])
 
     def archive(self, user=None):
@@ -409,8 +435,8 @@ class Census(models.Model):
         super().save(*args, **kwargs)
 
     def get_observations(self):
-        """Get all bird observations for this census"""
-        return CensusObservation.objects.filter(census=self)
+        """Get all non-archived bird observations for this census"""
+        return CensusObservation.objects.filter(census=self, is_archived=False)
 
     def update_totals(self):
         """Update total birds and species counts"""
@@ -418,8 +444,26 @@ class Census(models.Model):
         old_birds = self.total_birds
         old_species = self.total_species
         self.total_birds = sum(obs.count for obs in observations)
-        self.total_species = observations.values('species').distinct().count()
-        print(f"DEBUG: Census.update_totals() - ID: {self.id}, Old: {old_birds} birds, {old_species} species -> New: {self.total_birds} birds, {self.total_species} species")
+        
+        # Count distinct species by species_name (works even when species FK is NULL)
+        # This is the primary count method since species_name is always populated
+        distinct_species = observations.values('species_name').distinct().count()
+        
+        # Also count by species FK if available (for data validation)
+        # Only count if we have observations with non-NULL FK
+        fk_observations = observations.exclude(species__isnull=True)
+        distinct_species_fk = fk_observations.values('species').distinct().count() if fk_observations.exists() else 0
+        
+        # Use species_name count as primary (always works)
+        # FK count is only used for validation - if it's higher, there might be data inconsistency
+        # In normal operation, they should match; if FK is higher, it might indicate duplicate names
+        if distinct_species_fk > 0 and distinct_species_fk > distinct_species:
+            # Log warning if FK count is higher (data inconsistency)
+            print(f"WARNING: Census ID {self.id} - FK count ({distinct_species_fk}) > name count ({distinct_species}). Using name count.")
+        
+        self.total_species = distinct_species
+        
+        print(f"DEBUG: Census.update_totals() - ID: {self.id}, Old: {old_birds} birds, {old_species} species -> New: {self.total_birds} birds, {self.total_species} species (by name: {distinct_species}, by FK: {distinct_species_fk})")
         self.save(update_fields=['total_birds', 'total_species', 'updated_at'])
 
 
@@ -506,13 +550,11 @@ class CensusObservation(models.Model):
         return f"{self.species.name if self.species else self.species_name} - {self.count} birds"
 
     def save(self, *args, **kwargs):
-        """Override save to update census totals"""
+        """Override save - totals updated by signal handler"""
         print(f"DEBUG: Saving CensusObservation - Species: {self.species_name if self.species_name else 'Unknown'}, Count: {self.count}")
         super().save(*args, **kwargs)
-        # Update census totals after saving
-        if self.census:
-            print(f"DEBUG: Updating census totals for census ID: {self.census.id}")
-            self.census.update_totals()
+        # ✅ FIX: Signal handler @receiver(post_save, sender=CensusObservation) calls update_totals()
+        # No need to call it here - removing redundant update to prevent double updates
 
 
 # Signal handlers to automatically update summary data

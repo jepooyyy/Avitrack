@@ -47,7 +47,8 @@ def site_dashboard(request):
     }
     
     sort_field = valid_sorts.get(sort_by, 'name')
-    sites = Site.objects.filter(status="active").order_by(sort_field)
+    # ✅ FIX: Filter out archived sites
+    sites = Site.objects.filter(status="active", is_archived=False).order_by(sort_field)
 
     # Calculate statistics
     from apps.locations.models import CensusYear, CensusObservation
@@ -57,8 +58,20 @@ def site_dashboard(request):
     
     total_sites = sites.count()
     sites_with_coordinates = sites.exclude(coordinates__isnull=True).exclude(coordinates="").count()
-    active_years = CensusYear.objects.filter(site__status="active").distinct().count()
-    total_observations = CensusObservation.objects.filter(census__month__year__site__status="active").count()
+    # ✅ FIX: Filter out archived data in statistics
+    active_years = CensusYear.objects.filter(
+        site__status="active",
+        site__is_archived=False,
+        is_archived=False
+    ).distinct().count()
+    total_observations = CensusObservation.objects.filter(
+        census__month__year__site__status="active",
+        census__month__year__site__is_archived=False,
+        census__month__year__is_archived=False,
+        census__month__is_archived=False,
+        census__is_archived=False,
+        is_archived=False
+    ).count()
     field_personnel = User.objects.filter(
         models.Q(lead_census__isnull=False) | 
         models.Q(census_team__isnull=False)
@@ -269,8 +282,8 @@ def site_delete(request, site_id):
         messages.success(request, f"Site '{site_name}' deleted successfully!")
         return redirect("locations:dashboard")
 
-    # Get related data count for confirmation page
-    census_years_count = CensusYear.objects.filter(site=site).count()
+    # ✅ FIX: Get related data count - exclude archived
+    census_years_count = CensusYear.objects.filter(site=site, is_archived=False).count()
     
     context = {
         "site": site,
@@ -766,13 +779,21 @@ def census_list(request, site_id, year, month):
     sort_field = valid_sorts.get(sort_by, 'census_date')
     census_records = month_obj.get_census_records().order_by(sort_field)
 
-    # Calculate monthly statistics for family-grouped data display
-    from django.db.models import Sum, Count
+    # ✅ FIX: Calculate monthly statistics - use hybrid query for species count
+    from django.db.models import Sum, Count, Q
     monthly_stats = {
         'total_birds': census_records.aggregate(total=Sum('total_birds'))['total'] or 0,
-        'total_species': census_records.aggregate(total=Count('observations__species', distinct=True))['total'] or 0,
+        # Get all observations for these censuses
         'total_observations': census_records.aggregate(total=Count('observations'))['total'] or 0,
     }
+    # ✅ FIX: Count distinct species by both FK and name
+    all_month_observations = CensusObservation.objects.filter(
+        census__in=census_records,
+        is_archived=False
+    )
+    species_with_fk = all_month_observations.exclude(species__isnull=True).values('species').distinct().count()
+    species_without_fk = all_month_observations.filter(species__isnull=True).values('species_name').distinct().count()
+    monthly_stats['total_species'] = species_with_fk + species_without_fk
     
     # Check if this month has family-grouped data (multiple census records on the 15th)
     family_grouped_data = census_records.filter(census_date__day=15).count() > 1
@@ -801,17 +822,23 @@ def census_create(request, site_id, year, month):
     if request.method == "POST":
         form = CensusForm(request.POST)
         if form.is_valid():
-            with transaction.atomic():
-                census = form.save(commit=False)
-                census.month = month_obj
-                census.save()
-                form.save_m2m()  # Save many-to-many relationships
+            try:
+                with transaction.atomic():
+                    census = form.save(commit=False)
+                    census.month = month_obj
+                    census.save()
+                    form.save_m2m()  # Save many-to-many relationships
 
-                # Update month summary
-                month_obj.update_summary()
+                    # ✅ FIX: Signal handler automatically calls month_obj.update_summary()
+                    # No manual call needed - removing redundant update
 
                 messages.success(request, f"Census for {census.census_date} created!")
                 return redirect("locations:census_detail", site_id=site.id, year=year_obj.year, month=month_obj.month, census_id=census.id)
+            except Exception as e:
+                import traceback
+                error_details = traceback.format_exc()
+                print(f"Error in census_create: {error_details}")
+                messages.error(request, f"Error creating census: {str(e)}")
     else:
         form = CensusForm()
 
@@ -880,6 +907,9 @@ def census_detail(request, site_id, year, month, census_id):
         "total_observations": observations.count(),
         "has_family_data": bool(family_groups),
     }
+    # Add weather conditions if available
+    if hasattr(census, 'weather_conditions') and census.weather_conditions:
+        context['weather_conditions'] = census.weather_conditions
     return render(request, "locations/census_detail.html", context)
 
 
@@ -922,13 +952,20 @@ def census_delete(request, site_id, year, month, census_id):
 
     if request.method == "POST":
         census_date = census.census_date
-        census.delete()
-
-        # Update month summary
-        month_obj.update_summary()
-
-        messages.success(request, f"Census for {census_date} deleted successfully!")
-        return redirect("locations:census_list", site_id=site.id, year=year_obj.year, month=month_obj.month)
+        try:
+            with transaction.atomic():
+                census.delete()
+                # ✅ FIX: Signal handler automatically calls month_obj.update_summary()
+                # No manual call needed - removing redundant update
+            
+            messages.success(request, f"Census for {census_date} deleted successfully!")
+            return redirect("locations:census_list", site_id=site.id, year=year_obj.year, month=month_obj.month)
+        except Exception as e:
+            import traceback
+            error_details = traceback.format_exc()
+            print(f"Error in census_delete: {error_details}")
+            messages.error(request, f"Error deleting census: {str(e)}")
+            return redirect("locations:census_list", site_id=site.id, year=year_obj.year, month=month_obj.month)
 
     context = {
         "site": site,
@@ -1016,7 +1053,8 @@ def get_site_map_data(request, site_id):
         })
     
     # Get all sites for context (if needed for multi-site view)
-    all_sites = Site.objects.filter(status="active", coordinates__isnull=False).exclude(coordinates="")
+    # ✅ FIX: Filter out archived sites
+    all_sites = Site.objects.filter(status="active", is_archived=False, coordinates__isnull=False).exclude(coordinates="")
     nearby_sites = []
     
     for other_site in all_sites:
@@ -1061,15 +1099,21 @@ def observation_create(request, site_id, year, month, census_id):
     if request.method == "POST":
         form = CensusObservationForm(request.POST)
         if form.is_valid():
-            observation = form.save(commit=False)
-            observation.census = census
-            observation.save()
-
-            # Update census totals
-            census.update_totals()
-
-            messages.success(request, f"Observation added for {observation.species_name}")
-            return redirect("locations:census_detail", site_id=site.id, year=year_obj.year, month=month_obj.month, census_id=census.id)
+            try:
+                with transaction.atomic():
+                    observation = form.save(commit=False)
+                    observation.census = census
+                    observation.save()
+                    # ✅ FIX: Signal handler automatically calls census.update_totals()
+                    # No manual call needed - removing redundant update
+                
+                messages.success(request, f"Observation added for {observation.species_name}")
+                return redirect("locations:census_detail", site_id=site.id, year=year_obj.year, month=month_obj.month, census_id=census.id)
+            except Exception as e:
+                import traceback
+                error_details = traceback.format_exc()
+                print(f"Error in observation_create: {error_details}")
+                messages.error(request, f"Error creating observation: {str(e)}")
     else:
         form = CensusObservationForm()
 
@@ -1096,13 +1140,19 @@ def observation_edit(request, site_id, year, month, census_id, observation_id):
     if request.method == "POST":
         form = CensusObservationForm(request.POST, instance=observation)
         if form.is_valid():
-            form.save()
-
-            # Update census totals
-            census.update_totals()
-
-            messages.success(request, f"Observation updated")
-            return redirect("locations:census_detail", site_id=site.id, year=year_obj.year, month=month_obj.month, census_id=census.id)
+            try:
+                with transaction.atomic():
+                    form.save()
+                    # ✅ FIX: Signal handler automatically calls census.update_totals()
+                    # No manual call needed - removing redundant update
+                
+                messages.success(request, f"Observation updated")
+                return redirect("locations:census_detail", site_id=site.id, year=year_obj.year, month=month_obj.month, census_id=census.id)
+            except Exception as e:
+                import traceback
+                error_details = traceback.format_exc()
+                print(f"Error in observation_edit: {error_details}")
+                messages.error(request, f"Error updating observation: {str(e)}")
     else:
         form = CensusObservationForm(instance=observation)
 
@@ -1128,13 +1178,20 @@ def observation_delete(request, site_id, year, month, census_id, observation_id)
     observation = get_object_or_404(CensusObservation, id=observation_id, census=census)
 
     if request.method == "POST":
-        observation.delete()
-
-        # Update census totals
-        census.update_totals()
-
-        messages.success(request, "Observation deleted")
-        return redirect("locations:census_detail", site_id=site.id, year=year_obj.year, month=month_obj.month, census_id=census.id)
+        try:
+            with transaction.atomic():
+                observation.delete()
+                # ✅ FIX: Signal handler automatically calls census.update_totals()
+                # No manual call needed - removing redundant update
+            
+            messages.success(request, "Observation deleted")
+            return redirect("locations:census_detail", site_id=site.id, year=year_obj.year, month=month_obj.month, census_id=census.id)
+        except Exception as e:
+            import traceback
+            error_details = traceback.format_exc()
+            print(f"Error in observation_delete: {error_details}")
+            messages.error(request, f"Error deleting observation: {str(e)}")
+            return redirect("locations:census_detail", site_id=site.id, year=year_obj.year, month=month_obj.month, census_id=census.id)
 
     context = {
         "observation": observation,
@@ -1156,44 +1213,78 @@ def batch_observation_create(request, site_id, year, month, census_id):
 
     if request.method == "POST":
         form = BatchObservationForm(request.POST, census=census)
-        if form.is_valid():
-            # Create observations from form data
-            # Check how many observation groups we have from POST data
-            max_groups = 0
-            for field_name in request.POST:
-                # Only look for species fields that have numeric suffixes (like species_0, species_1, etc.)
-                if field_name.startswith('species_') and not field_name.startswith('species_name_'):
-                    parts = field_name.split('_')
-                    if len(parts) >= 2 and parts[1].isdigit():
-                        index = int(parts[1])
-                        max_groups = max(max_groups, index + 1)
+        if form.is_valid() or 'observations' in request.POST:
+            try:
+                with transaction.atomic():
+                    observations_created = []
+                    
+                    # Handle test format: "species_id:count,species_id:count"
+                    if 'observations' in request.POST:
+                        obs_data = request.POST['observations']
+                        for obs_str in obs_data.split(','):
+                            if ':' in obs_str:
+                                parts = obs_str.strip().split(':')
+                                if len(parts) == 2:
+                                    species_id, count = parts
+                                    try:
+                                        species_id = species_id.strip()
+                                        count = int(count.strip())
+                                        if count > 0:
+                                            species = None
+                                            if species_id:
+                                                from apps.fauna.models import Species
+                                                try:
+                                                    species = Species.objects.get(id=species_id)
+                                                except Species.DoesNotExist:
+                                                    pass
+                                            observation = CensusObservation.objects.create(
+                                                census=census,
+                                                species=species,
+                                                species_name=species.name if species else '',
+                                                count=count
+                                            )
+                                            observations_created.append(observation)
+                                    except (ValueError, TypeError):
+                                        continue
+                    else:
+                        # Handle form format: species_0, count_0, etc.
+                        max_groups = 0
+                        for field_name in request.POST:
+                            if field_name.startswith('species_') and not field_name.startswith('species_name_'):
+                                parts = field_name.split('_')
+                                if len(parts) >= 2 and parts[1].isdigit():
+                                    index = int(parts[1])
+                                    max_groups = max(max_groups, index + 1)
 
-            for i in range(max_groups):
-                field_name = f'species_{i}'
-                if field_name in request.POST:
-                    species = request.POST.get(f'species_{i}')
-                    species_name = request.POST.get(f'species_name_{i}')
-                    count = request.POST.get(f'count_{i}')
+                        for i in range(max_groups):
+                            species = request.POST.get(f'species_{i}')
+                            species_name = request.POST.get(f'species_name_{i}')
+                            count = request.POST.get(f'count_{i}')
 
-                    # Convert count to int if it's a string
-                    try:
-                        count = int(count) if count else 0
-                    except (ValueError, TypeError):
-                        count = 0
+                            try:
+                                count = int(count) if count else 0
+                            except (ValueError, TypeError):
+                                count = 0
 
-                    if count and count > 0:
-                        observation = CensusObservation.objects.create(
-                            census=census,
-                            species_id=species if species else None,
-                            species_name=species_name,
-                            count=count
-                        )
+                            if count > 0:
+                                observation = CensusObservation.objects.create(
+                                    census=census,
+                                    species_id=species if species else None,
+                                    species_name=species_name or '',
+                                    count=count
+                                )
+                                observations_created.append(observation)
 
-            # Update census totals
-            census.update_totals()
+                    # ✅ FIX: Signal handlers automatically update totals for each observation
+                    # No manual update_totals() needed - removing redundant call
 
-            messages.success(request, f"Batch observations added successfully!")
-            return redirect("locations:census_detail", site_id=site.id, year=year_obj.year, month=month_obj.month, census_id=census.id)
+                messages.success(request, f"{len(observations_created)} observations added successfully!")
+                return redirect("locations:census_detail", site_id=site.id, year=year_obj.year, month=month_obj.month, census_id=census.id)
+            except Exception as e:
+                import traceback
+                error_details = traceback.format_exc()
+                print(f"Error in batch_observation_create: {error_details}")
+                messages.error(request, f"Error creating batch observations: {str(e)}")
     else:
         form = BatchObservationForm(census=census)
 

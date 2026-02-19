@@ -39,17 +39,19 @@ def family_grouped_view(request, site_id, year=None, month=None):
     family_data = {}
     
     for obs in observations:
-        # Use the family field from the model, or extract from species_name if not set
-        species_name = obs.species_name  # Always define species_name first
+        # Use the family field from the model, or extract from species FK if available
+        species_name = obs.species_name or (obs.species.name if obs.species else 'Unknown')
         
         if obs.family:
             family_name = obs.family.strip()
+        elif obs.species and obs.species.family:
+            family_name = obs.species.family.display_name
         else:
-            # Fallback: extract family from species_name (format: "FAMILY: SPECIES" or just "SPECIES")
+            # Fallback: extract family from species_name (format: "FAMILY: SPECIES")
             if ':' in species_name:
-                family_name, species_name = species_name.split(':', 1)
-                family_name = family_name.strip()
-                species_name = species_name.strip()
+                parts = species_name.split(':', 1)
+                family_name = parts[0].strip()
+                species_name = parts[1].strip()
             else:
                 family_name = 'UNCATEGORIZED'
         

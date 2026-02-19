@@ -4,6 +4,7 @@ Forms for locations app
 
 from django import forms
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from .models import Site, CensusYear, CensusMonth, Census, CensusObservation
 
 User = get_user_model()
@@ -74,9 +75,8 @@ class CensusYearForm(forms.ModelForm):
 
     class Meta:
         model = CensusYear
-        fields = ['site', 'year']
+        fields = ['year']  # Site is set by view, not form
         widgets = {
-            'site': forms.Select(attrs={'class': 'form-control'}),
             'year': forms.NumberInput(attrs={
                 'class': 'form-control',
                 'min': 2000,
@@ -212,9 +212,27 @@ class CensusObservationForm(forms.ModelForm):
         if not species and not species_name:
             raise forms.ValidationError("Either select a species or enter a species name.")
 
-        # If species is selected, clear species_name
+        # ✅ FIX: When species FK is selected, set species_name from Species object
+        # This ensures both fields are populated for consistency
         if species:
-            cleaned_data['species_name'] = ''
+            # Set species_name from the selected Species object
+            cleaned_data['species_name'] = species.name
+            # Also ensure the FK is set
+            cleaned_data['species'] = species
+        elif species_name:
+            # If only species_name is provided, try to find matching Species
+            # This helps populate FK when possible
+            from apps.fauna.models import Species
+            try:
+                matching_species = Species.objects.filter(
+                    Q(name__iexact=species_name) | Q(scientific_name__iexact=species_name)
+                ).first()
+                if matching_species:
+                    cleaned_data['species'] = matching_species
+                    cleaned_data['species_name'] = matching_species.name
+            except Exception:
+                # If lookup fails, just use the provided name
+                pass
 
         return cleaned_data
 

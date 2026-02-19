@@ -74,7 +74,7 @@
                                 <strong>{{ species.species__name|default:"Unknown Species" }}</strong>
                             </td>
                             <td class="fst-italic text-muted">
-                                {{ species.species__scientific_name|default:"-" }}
+                                {{ species.species__scientific_name|default:"------" }}
                             </td>
                             <td class="text-center">
                                 {% if species.species__iucn_status == 'CR' %}

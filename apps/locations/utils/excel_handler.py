@@ -15,12 +15,203 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 
 from apps.fauna.models import Species, BirdFamily
+from apps.fauna.services import SpeciesMatcher
 from apps.locations.models import Site, CensusYear, CensusMonth, Census, CensusObservation
+from apps.locations.utils.iucn_status_mapping import get_iucn_status
+import re
 
 
 class ExcelImportError(Exception):
     """Custom exception for Excel import errors"""
     pass
+
+
+def extract_species_info(species_string: str) -> Dict[str, str]:
+    """
+    Very simple species parser for Excel import.
+
+    IMPORTANT:
+    - We do NOT try to split the cell into common vs scientific name.
+    - Whatever is in the Excel species cell becomes the species name 1:1.
+    - Scientific name is left empty here and can be added/edited manually later.
+
+    This avoids wrong splits like:
+        \"Pacific Reef Egret\" -> \"Pacific\" + \"Reef Egret\" (NOT desired).
+
+    Args:
+        species_string: Raw species string from Excel
+
+    Returns:
+        Dict with:
+        - 'common_name': full cell content (trimmed)
+        - 'scientific_name': '' (no automatic guess)
+    """
+    if not species_string:
+        return {"common_name": "", "scientific_name": ""}
+
+    # Preserve what the Excel file provides (trim whitespace only).
+    common_name = " ".join(str(species_string).split())
+
+    return {
+        "common_name": common_name,
+        "scientific_name": "",
+    }
+
+
+def find_or_create_species(species_string: str, family_name: str, row_num: int, results: Dict) -> Species:
+    """
+    Find existing species or create new one using intelligent matching.
+    
+    Args:
+        species_string: Raw species string from Excel
+        family_name: Detected family name
+        row_num: Row number for error reporting
+        results: Results dict to update with info/errors
+        
+    Returns:
+        Species object (existing or newly created)
+    """
+    # Extract common and scientific names
+    species_info = extract_species_info(species_string)
+    common_name = species_info['common_name']
+    scientific_name = species_info['scientific_name']
+    
+    # Try exact matching first
+    query = Q(name__iexact=common_name) | Q(scientific_name__iexact=common_name) | Q(name__iexact=species_string.strip())
+    if scientific_name:
+        query |= Q(scientific_name__iexact=scientific_name)
+    
+    species = Species.objects.filter(query).first()
+    
+    # If not found, try intelligent matching with SpeciesMatcher
+    # Only accept a fuzzy match if the first significant word of the import matches the species
+    # (e.g. "Javan pond heron" must not match "Chinese Pond Heron" - different first word)
+    if not species:
+        matcher = SpeciesMatcher()
+        matches = matcher.find_species(common_name, limit=1)
+        
+        def first_significant_word(name: str) -> str:
+            """First significant token; split on space and hyphen so 'Sharp-tailed' matches 'Sharp Tailed'"""
+            if not name:
+                return ""
+            tokens = [w for w in re.split(r"[\s\-]+", name.lower()) if len(w) > 1 and w not in ("and", "the", "or")]
+            return tokens[0] if tokens else ""
+        
+        if matches and matches[0]["score"] >= 60:
+            candidate = matches[0]["species"]
+            import_first = first_significant_word(common_name)
+            species_first = first_significant_word(candidate.name)
+            # Require first word to match (e.g. Javan vs Chinese -> create new)
+            if import_first and species_first and import_first != species_first:
+                pass  # do not use match; create new species below
+            else:
+                # Stricter matching: prevent matching when names have different parenthetical content
+                # or scientific names. This keeps "COMMON MOORHEN (CHICKS)" separate from
+                # "COMMON MOORHEN (BREEDING)" and "Sharp Tailed Sandpiper" separate from
+                # "Sharp-tailed Sandpiper C. acuminata" unless matcher is extremely confident (>= 95)
+                match_score = matches[0]["score"]
+                import_words = [w for w in re.split(r"[\s\-]+", common_name.lower()) if len(w) > 1]
+                species_words = [w for w in re.split(r"[\s\-]+", candidate.name.lower()) if len(w) > 1]
+                word_count_diff = abs(len(import_words) - len(species_words))
+                
+                # Check if one has scientific name pattern (single letters like "C.", "E.", "L.") and other doesn't
+                import_has_sci = bool(re.search(r'\b[A-Z]\.\s+[a-z]+\b', common_name))
+                species_has_sci = bool(re.search(r'\b[A-Z]\.\s+[a-z]+\b', candidate.name))
+                has_sci_mismatch = import_has_sci != species_has_sci  # One has sci name, other doesn't
+                
+                # Check for parenthetical content differences (e.g., "(CHICKS)" vs "(BREEDING)")
+                import_paren = re.search(r'\(([^)]+)\)', common_name)
+                species_paren = re.search(r'\(([^)]+)\)', candidate.name)
+                has_paren_mismatch = False
+                if import_paren and species_paren:
+                    # Both have parentheses - check if content differs
+                    if import_paren.group(1).strip().lower() != species_paren.group(1).strip().lower():
+                        has_paren_mismatch = True  # Different parenthetical content
+                elif import_paren or species_paren:
+                    # One has parentheses, other doesn't - treat as mismatch
+                    has_paren_mismatch = True
+                
+                # HARD EXCEPTIONS: Never match if parenthetical content differs or scientific name mismatch
+                # These are treated as different species regardless of matcher score
+                # Examples:
+                # - "COMMON MOORHEN (CHICKS)" vs "COMMON MOORHEN (BREEDING)" = DIFFERENT species
+                # - "SHARP TAILED SANDPIPER" vs "SHARP-TAILED SANDPIPER C. ACUMINATA" = DIFFERENT species
+                if has_paren_mismatch or has_sci_mismatch:
+                    # Hard exception: Do not match, create new species
+                    pass  # Will create new species below
+                # Only match if:
+                # 1. Very similar names (word count diff <= 1 AND first word matches AND no exceptions)
+                # 2. AND either high confidence (score >= 90) OR exact match
+                elif word_count_diff <= 1 and import_first and species_first and import_first == species_first:
+                    if match_score >= 90:  # High confidence required for fuzzy matches
+                        species = candidate
+                        results["matched_species"] = results.get("matched_species", 0) + 1
+                        results["info_messages"].append(
+                            f"Row {row_num}: Matched '{species_string}' to existing species '{species.name}' "
+                            f"(score: {matches[0]['score']}, type: {matches[0]['match_type']})"
+                        )
+                # else: not similar enough or exceptions triggered -> create new species below
+            # else: first word differs or not similar enough -> create new species below
+    
+    # Helper function to get or create family
+    def get_or_create_family(family_name: str):
+        """Get or create bird family"""
+        if not family_name or not family_name.strip():
+            return None
+        try:
+            bird_family, created = BirdFamily.objects.get_or_create(
+                name__iexact=family_name.strip(),
+                defaults={
+                    'name': family_name.strip(),
+                    'display_name': family_name.strip().title(),
+                    'category': 'WATER_BIRDS',
+                    'is_active': True
+                }
+            )
+            if created:
+                results['info_messages'].append(f"Row {row_num}: Created new family '{family_name.strip()}'")
+            return bird_family
+        except Exception as e:
+            results['errors'].append(f"Row {row_num}: Could not create/find family '{family_name}': {str(e)}")
+            return None
+    
+    # Ensure family is assigned to existing species if missing
+    if species and not species.family and family_name:
+        bird_family = get_or_create_family(family_name)
+        if bird_family:
+            species.family = bird_family
+            species.save(update_fields=['family'])
+            results['info_messages'].append(
+                f"Row {row_num}: Linked family '{family_name.strip()}' to existing species '{species.name}'"
+            )
+    
+    # If still not found, create new species
+    if not species:
+        # Get or create family
+        bird_family = get_or_create_family(family_name) if family_name else None
+        
+        # Get IUCN status
+        iucn_status = get_iucn_status(common_name) or 'LC'  # Default to Least Concern
+        
+        # Create species (scientific_name left blank on import; user can add later)
+        try:
+            species = Species.objects.create(
+                name=common_name,
+                scientific_name=None,  # blank until user sets it; no duplicate of species name
+                family=bird_family,
+                iucn_status=iucn_status,
+                is_archived=False
+            )
+            results['created_species'] += 1
+            family_info = f" (Family: {family_name.strip()})" if family_name else ""
+            results['info_messages'].append(
+                f"Row {row_num}: Created new species '{common_name}'" + family_info
+            )
+        except Exception as e:
+            results['errors'].append(f"Row {row_num}: Could not create species '{common_name}': {str(e)}")
+            raise
+    
+    return species
 
 
 class CensusExcelHandler:
@@ -201,65 +392,106 @@ class CensusExcelHandler:
     @staticmethod
     def validate_row(row_data: Dict, row_num: int) -> Tuple[bool, str]:
         """
-        Validate a single row of data (family-grouped format)
+        Validate a single row of data (supports both family-grouped and standard formats)
         Returns: (is_valid, error_message)
         """
-        # Required fields for custom format (site will be set automatically to 'DAGA')
-        
-        # Check if this is a family heading row (no species name)
-        is_family_heading = not row_data.get('species_name')
+        # Check if this is a family heading row (no species name) - permissive validation
+        is_family_heading = not row_data.get('species_name') or str(row_data.get('species_name', '')).strip() == ''
         
         if is_family_heading:
-            # Family heading row - just validate site exists (will be created if missing during import)
+            # Family heading row - permissive (skip strict validation)
             return True, ""
         
-        # Species row - validate species name and counts
-        if not row_data.get('species_name'):
-            return False, f"Row {row_num}: Species name required for species rows"
+        # Data row - apply strict validation
         
-        # Site will be created automatically during import if missing
+        # Check required fields for standard format (when standard format fields are present)
+        if 'site_name' in row_data or 'year' in row_data or 'month' in row_data or 'count' in row_data:
+            # Standard format validation - check required fields
+            required_fields = []
+            # If any standard format field exists, validate all standard format requirements
+            if 'site_name' in row_data or 'year' in row_data:
+                required_fields = ['site_name', 'year', 'month', 'species_name', 'count']
+                # census_date required if year/month format is used
+                if 'year' in row_data and 'month' in row_data:
+                    required_fields.append('census_date')
+            
+            missing_fields = []
+            for field in required_fields:
+                value = row_data.get(field)
+                if value is None or str(value).strip() == '':
+                    missing_fields.append(field)
+            
+            if missing_fields:
+                return False, f"Row {row_num}: Missing required field(s): {', '.join(missing_fields)}"
+            
+            site_name = row_data.get('site_name', '').strip()
+            if site_name:
+                # Check site exists
+                if not Site.objects.filter(name=site_name, is_archived=False).exists():
+                    return False, f"Row {row_num}: Site '{site_name}' not found"
+            
+            # Validate year
+            year = row_data.get('year')
+            if year is not None:
+                try:
+                    year_int = int(year)
+                    if year_int < 1900 or year_int > 2100:
+                        return False, f"Row {row_num}: Invalid year '{year}' - must be between 1900 and 2100"
+                except (ValueError, TypeError):
+                    return False, f"Row {row_num}: Invalid year '{year}' - must be a number"
+            
+            # Validate month
+            month = row_data.get('month')
+            if month is not None:
+                try:
+                    month_int = int(month)
+                    if month_int < 1 or month_int > 12:
+                        return False, f"Row {row_num}: Month must be between 1-12, got '{month}'"
+                except (ValueError, TypeError):
+                    return False, f"Row {row_num}: Invalid month '{month}' - must be a number"
+            
+            # Validate count
+            count = row_data.get('count')
+            if count is not None:
+                try:
+                    count_int = int(count)
+                    if count_int <= 0:
+                        return False, f"Row {row_num}: Count must be a positive number, got '{count}'"
+                except (ValueError, TypeError):
+                    return False, f"Row {row_num}: Invalid count '{count}' - must be a number"
         
-        # Validate monthly counts (blank values are treated as 0)
+        # Validate species name
+        species_name = row_data.get('species_name', '').strip()
+        if not species_name:
+            return False, f"Row {row_num}: Species name required for data rows"
+        
+        # Family-grouped format: Validate monthly counts (blank values treated as 0)
         monthly_fields = ['january', 'february', 'march', 'april', 'may', 'june',
                          'july', 'august', 'september', 'october', 'november', 'december']
         
-        total_count = 0
-        has_any_count = False
-        
         for month_field in monthly_fields:
             value = row_data.get(month_field)
-            # Handle whitespace and empty values - strip whitespace and treat as blank if empty
             if value is not None:
-                value = str(value).strip()
-                if value == "":
-                    value = None
-            
-            if value is not None and value != "":
-                try:
-                    count = int(value)
-                    if count < 0:
-                        return False, f"Row {row_num}: {month_field.title()} count cannot be negative"
-                    total_count += count
-                    has_any_count = True
-                except (ValueError, TypeError):
-                    return False, f"Row {row_num}: {month_field.title()} contains invalid value '{value}' - must be a number or blank"
-            # If value is None or empty string, treat as 0 (no observations for that month)
+                value_str = str(value).strip()
+                if value_str != "":
+                    try:
+                        count = int(value_str)
+                        if count < 0:
+                            return False, f"Row {row_num}: {month_field.title()} count cannot be negative"
+                    except (ValueError, TypeError):
+                        return False, f"Row {row_num}: {month_field.title()} contains invalid value '{value}'"
         
-        # Allow species rows with all blank monthly counts (treated as 0 for each month)
-        # This is valid - it means no observations for any month
-        
-        # Validate year total if provided (but don't check against monthly sum)
+        # Validate year_total if provided
         year_total = row_data.get('year_total')
         if year_total is not None:
-            year_total = str(year_total).strip()
-            if year_total != "":
+            year_total_str = str(year_total).strip()
+            if year_total_str != "":
                 try:
-                    total_value = int(year_total)
+                    total_value = int(year_total_str)
                     if total_value < 0:
                         return False, f"Row {row_num}: Year Total cannot be negative"
-                    # Don't validate against monthly sum - trust the Year Total value
                 except (ValueError, TypeError):
-                    return False, f"Row {row_num}: Year Total contains invalid value '{year_total}' - must be a number or blank"
+                    return False, f"Row {row_num}: Year Total contains invalid value '{year_total}'"
         
         return True, ""
     
@@ -314,14 +546,18 @@ class CensusExcelHandler:
                 if species_col_idx < len(row) and row[species_col_idx]:
                     species_name = str(row[species_col_idx]).strip()
                 
-                # Skip rows without species data
-                if not species_name or species_name.upper() in ['SPECIES', 'TOTAL']:
+                # Skip header/total rows
+                if not species_name or species_name.upper() in ['SPECIES', 'TOTAL', 'SPECIES NAME']:
                     continue
                 
-                # Skip family heading rows
-                family_headings = ['HERONS AND EGRETS', 'SHOREBIRDS-WADERS', 'RAILS, GALLINULES & COOTS', 
-                                 'GULLS, TERNS & SKIMMERRS', 'ADDITIONAL SPECIES', 'RAILS', 'GULLS', 'TERN']
-                if species_name.upper() in family_headings:
+                # Skip only known full section-header rows (not single-word names like Rails, Gulls, Tern)
+                family_headings = [
+                    'HERONS AND EGRETS', 'SHOREBIRDS-WADERS', 'RAILS, GALLINULES & COOTS',
+                    'GULLS, TERNS & SKIMMERRS', 'ADDITIONAL SPECIES',
+                    'CORMORANTS & DARTERS', 'GEESE & DUCKS', 'CRANES', 'IBISES & SPOONBILLS',
+                    'FINFOOT & JACANAS', 'STORKS',
+                ]
+                if species_name.upper().strip() in family_headings:
                     continue
                 
                 # Get site name
@@ -672,6 +908,7 @@ class CensusExcelHandler:
                 'created_census': 0,
                 'created_observations': 0,
                 'created_species': 0,
+                'matched_species': 0,  # Matched to existing (not newly created)
                 'ai_matches': 0,
             }
             
@@ -694,25 +931,36 @@ class CensusExcelHandler:
                 if not any(row):  # Skip empty rows
                     continue
 
+                # Skip empty rows before counting
+                if not any(row):
+                    continue
+                
                 results['total_rows'] += 1
 
                 # Extract data based on detected structure
-                species_col = structure['columns'].get('species', 'A')  # Default to column A
-                species_col_idx = ord(species_col) - 65  # Convert A=0, B=1, etc.
+                species_col = structure['columns'].get('species', 'A')
+                species_col_idx = ord(species_col) - 65
                 
                 # Get species name
                 species_name = ''
                 if species_col_idx < len(row) and row[species_col_idx]:
                     species_name = str(row[species_col_idx]).strip()
                 
-                # Skip rows without species data
-                if not species_name or species_name.upper() in ['SPECIES', 'TOTAL']:
+                # Skip header/total rows (don't count as skipped)
+                if not species_name or species_name.upper() in ['SPECIES', 'TOTAL', 'SPECIES NAME']:
+                    results['total_rows'] -= 1  # Don't count header rows
                     continue
                 
-                # Skip family heading rows
-                family_headings = ['HERONS AND EGRETS', 'SHOREBIRDS-WADERS', 'RAILS, GALLINULES & COOTS', 
-                                 'GULLS, TERNS & SKIMMERRS', 'ADDITIONAL SPECIES', 'RAILS', 'GULLS', 'TERN']
-                if species_name.upper() in family_headings:
+                # Skip only known full section-header rows (do not skip single-word names that could be species)
+                # e.g. "Rails", "Gulls", "Tern" are valid species names and must not be skipped
+                family_headings = [
+                    'HERONS AND EGRETS', 'SHOREBIRDS-WADERS', 'RAILS, GALLINULES & COOTS',
+                    'GULLS, TERNS & SKIMMERRS', 'ADDITIONAL SPECIES',
+                    'CORMORANTS & DARTERS', 'GEESE & DUCKS', 'CRANES', 'IBISES & SPOONBILLS',
+                    'FINFOOT & JACANAS', 'STORKS',
+                ]
+                if species_name.upper().strip() in family_headings:
+                    results['total_rows'] -= 1  # Don't count family headings
                     continue
                 
                 # Get site name
@@ -762,68 +1010,39 @@ class CensusExcelHandler:
                     results['successful'] += 1  # TOTAL rows are valid but don't create observations
                     continue
                 
-                # Find or validate species (create if not exists for import)
-                species = Species.objects.filter(
-                    Q(name__iexact=species_name) |
-                    Q(scientific_name__iexact=species_name)
-                ).first()
-
-                # If species exists but has no family, try to assign one
-                if species and not species.family and family_name:
-                    try:
-                        bird_family, created = BirdFamily.objects.get_or_create(
-                            name__iexact=family_name,
-                            defaults={
-                                'name': family_name,
-                                'display_name': family_name.title(),
-                                'category': 'WATER_BIRDS',  # Default category
-                                'is_active': True
-                            }
-                        )
-                        species.family = bird_family
-                        species.save(update_fields=['family'])
-                        if created:
-                            results['info_messages'].append(f"Created new family '{family_name}' and linked to existing species '{species_name}'")
-                        else:
-                            results['info_messages'].append(f"Linked existing family '{family_name}' to species '{species_name}'")
-                    except Exception as e:
-                        results['errors'].append(f"Row {row_num}: Could not link family '{family_name}' to species '{species_name}': {str(e)}")
-
-                # If species not found, create it automatically (for data import)
-                if not species:
-                    try:
-                        # Find or create BirdFamily for this species
-                        bird_family = None
-                        if family_name:
-                            bird_family, created = BirdFamily.objects.get_or_create(
-                                name__iexact=family_name,
-                                defaults={
-                                    'name': family_name,
-                                    'display_name': family_name.title(),
-                                    'category': 'WATER_BIRDS',  # Default category
-                                    'is_active': True
-                                }
-                            )
-                            if created:
-                                results['info_messages'].append(f"Created new family '{family_name}'")
-                        
-                        # Try to create species automatically for import
-                        species = Species.objects.create(
-                            name=species_name,
-                            scientific_name=species_name,  # Use same as common name if not specified
-                            family=bird_family,  # Link to BirdFamily
-                            iucn_status='LC'  # Default to Least Concern
-                        )
-                        results['created_species'] = results.get('created_species', 0) + 1
-                    except Exception as e:
-                        results['errors'].append(
-                            f"Row {row_num}: Could not create species '{species_name}': {str(e)}"
-                        )
-                        results['skipped'] += 1
-                        continue
+                # Find or create species using intelligent matching
+                try:
+                    species = find_or_create_species(species_name, family_name, row_num, results)
+                except Exception as e:
+                    # If creation failed, skip this row and report so user sees why species is missing
+                    results["errors"].append(
+                        f"Row {row_num}: Could not find or create species '{species_name}': {e}"
+                    )
+                    results["skipped"] += 1
+                    continue
                 
-                # Prepare site - set to DAGA for this Excel file
-                site_name = 'DAGA'
+                # Update existing species with missing fields (family already handled in find_or_create_species)
+                if species:
+                    updated_fields = []
+                    
+                    # Update IUCN status if missing (use mapping)
+                    if not species.iucn_status:
+                        iucn_status = get_iucn_status(species.name)
+                        if iucn_status:
+                            species.iucn_status = iucn_status
+                            updated_fields.append('iucn_status')
+                            results['info_messages'].append(f"Row {row_num}: Updated IUCN status for '{species.name}' to {iucn_status}")
+                    
+                    # Save if any fields were updated
+                    if updated_fields:
+                        species.save(update_fields=updated_fields)
+                
+                # Prepare site - use detected/imported site name
+                # site_name already determined earlier based on Excel structure
+                # (either from site column, filename, or fallback to provided target_site)
+                # Keep this value instead of forcing a specific default (e.g., DAGA)
+                # This ensures new sites like "CADIZ VIEJO" are created correctly.
+                site_name = site_name or target_site or structure.get('site_name') or 'DEFAULT_SITE'
                 
                 # Get coordinates for this site (if provided)
                 site_coords = '0.0, 0.0'  # Default coordinates
@@ -863,31 +1082,23 @@ class CensusExcelHandler:
                                 except (ValueError, TypeError):
                                     pass
                 
-                # Check if species has any sightings (total count > 0)
-                if total_count == 0:
-                    # Species is absent - no sightings recorded
-                    results['info_messages'].append(
-                        f"Species '{species_name}' marked as Absent (no sightings recorded)"
-                    )
-                    results['skipped'] += 1
-                    continue
+                # Process all species rows including zero counts - Species management and census
+                # accuracy require every species in the form to be imported (AGENTS.md §6.1)
                 
                 # Determine year from data (use provided year or current year)
                 import datetime
                 current_year = int(import_year) if import_year else datetime.datetime.now().year
                 
                 for month_num, count_value in monthly_data:
-                    # Handle whitespace and empty values - strip whitespace and treat as blank if empty
+                    # Handle whitespace, empty, and dash (no data) - treat as 0 for census accuracy
                     if count_value is not None:
                         count_value = str(count_value).strip()
-                        if count_value == "":
-                            count_value = None
-                    
-                    # Handle blank values as 0, but don't create observations for 0 counts
-                    if count_value is not None and count_value != "":
+                        if count_value in ("", "-", "–", "—"):
+                            count_value = "0"
+                    if count_value is not None and str(count_value).strip() != "":
                         try:
                             count = int(count_value)
-                            if count > 0:  # Only create observations for positive counts
+                            if count >= 0:  # Create observations for 0 and positive counts
                                 # Create census key for this month
                                 census_key = (site.id, current_year, month_num)
                                 
@@ -907,13 +1118,11 @@ class CensusExcelHandler:
                                 census_groups[census_key]['observations'].append({
                                     'species': species,
                                     'species_name': species.name,
-                                    'family': family_name,  # Store family for observation
+                                    'family': family_name,
                                     'count': count,
                                     'row_num': row_num,
                                     'month_name': month_names.get(month_num, f'Month {month_num}')
                                 })
-                                
-                                results['successful'] += 1
                         except (ValueError, TypeError):
                             month_names = {1: 'January', 2: 'February', 3: 'March', 4: 'April',
                                          5: 'May', 6: 'June', 7: 'July', 8: 'August',
@@ -957,33 +1166,17 @@ class CensusExcelHandler:
                     if created:
                         results['created_census'] += 1
                     
-                    # Add observations
+                    # Add observations (allow multiple species for same census)
                     for obs_data in census_data['observations']:
-                        # Check for duplicates
-                        existing = CensusObservation.objects.filter(
+                        CensusObservation.objects.create(
                             census=census,
-                            species=obs_data['species']
-                        ).first()
-                        
-                        if existing:
-                            # Update count instead of creating duplicate
-                            existing.count += obs_data['count']
-                            existing.save()
-                            results['errors'].append(
-                                f"Row {obs_data['row_num']}: Duplicate observation for "
-                                f"{obs_data['species_name']} in {obs_data['month_name']} - "
-                                f"count added to existing record"
-                            )
-                        else:
-                            # Store family information in the family field
-                            CensusObservation.objects.create(
-                                census=census,
-                                species=obs_data['species'],
-                                species_name=obs_data['species_name'],
-                                family=obs_data.get('family', ''),  # Use family from obs_data
-                                count=obs_data['count']
-                            )
-                            results['created_observations'] += 1
+                            species=obs_data['species'],
+                            species_name=obs_data['species_name'],
+                            family=obs_data.get('family', ''),
+                            count=obs_data['count']
+                        )
+                        results['created_observations'] += 1
+                        results['successful'] += 1
             
             return results
             

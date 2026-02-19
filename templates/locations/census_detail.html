@@ -157,6 +157,7 @@
                         <div class="col-md-8">
                             <h1 class="mb-2">{{ site.name }}</h1>
                             <p class="text-muted mb-3">{{ site.description|default:"No description available" }}</p>
+                            <p class="text-muted mb-2"><strong>Date:</strong> {{ census.census_date|date:"Y-m-d" }}</p>
                             <div class="d-flex gap-2 flex-wrap badges-row">
                                 <span class="badge bg-primary">{{ site.get_site_type_display }}</span>
                                 <span class="badge bg-secondary">{{ site.get_status_display }}</span>
@@ -173,6 +174,9 @@
                                 <span class="badge bg-success">{{ census.total_birds }} Birds</span>
                                 <span class="badge bg-primary">{{ census.total_species }} Species</span>
                                 <span class="badge bg-info">{{ total_observations }} Records</span>
+                                {% if census.weather_conditions %}
+                                <span class="badge bg-secondary">{{ census.weather_conditions }}</span>
+                                {% endif %}
                                 {% if census.lead_observer %}
                                 <span class="badge bg-warning">
                                     <i class="fas fa-user me-1"></i>{{ census.lead_observer.get_full_name }}
@@ -265,10 +269,10 @@
                                             </div>
                                         </td>
                                         <td class="py-3 px-4">
-                                            {% if observation.species and observation.species.scientific_name %}
-                                            <span class="text-muted fst-italic">{{ observation.species.scientific_name }}</span>
+                                            {% if observation.species %}
+                                            <span class="text-muted fst-italic">{{ observation.species.scientific_name|default:"------" }}</span>
                                             {% else %}
-                                            <span class="text-muted">-</span>
+                                            <span class="text-muted">------</span>
                                             {% endif %}
                                         </td>
                                         <td class="py-3 text-center">
@@ -323,10 +327,10 @@
                                             </div>
                                         </td>
                                         <td class="py-3 px-4">
-                                            {% if observation.species and observation.species.scientific_name %}
-                                            <span class="text-muted fst-italic">{{ observation.species.scientific_name }}</span>
+                                            {% if observation.species %}
+                                            <span class="text-muted fst-italic">{{ observation.species.scientific_name|default:"------" }}</span>
                                             {% else %}
-                                            <span class="text-muted">-</span>
+                                            <span class="text-muted">------</span>
                                             {% endif %}
                                         </td>
                                         <td class="py-3 text-center">
@@ -371,10 +375,10 @@
                                             </div>
                                         </td>
                                         <td class="py-3 px-4">
-                                            {% if observation.species and observation.species.scientific_name %}
-                                            <span class="text-muted fst-italic">{{ observation.species.scientific_name }}</span>
+                                            {% if observation.species %}
+                                            <span class="text-muted fst-italic">{{ observation.species.scientific_name|default:"------" }}</span>
                                             {% else %}
-                                            <span class="text-muted">-</span>
+                                            <span class="text-muted">------</span>
                                             {% endif %}
                                         </td>
                                         <td class="py-3 text-center">

@@ -27,10 +27,15 @@ def census_import_export_hub(request):
     Shows current data statistics and access to import/export functions
     """
     # Get statistics
-    total_sites = Site.objects.filter(status='active').count()
-    total_census = Census.objects.count()
-    total_observations = CensusObservation.objects.count()
-    total_species = CensusObservation.objects.values('species').distinct().count()
+    # ✅ FIX: Filter out archived items in statistics
+    total_sites = Site.objects.filter(status='active', is_archived=False).count()
+    total_census = Census.objects.filter(is_archived=False).count()
+    total_observations = CensusObservation.objects.filter(is_archived=False).count()
+    # ✅ FIX: Use hybrid query for species count
+    from django.db.models import Q
+    species_with_fk = CensusObservation.objects.filter(is_archived=False).exclude(species__isnull=True).values('species').distinct().count()
+    species_without_fk = CensusObservation.objects.filter(is_archived=False, species__isnull=True).values('species_name').distinct().count()
+    total_species = species_with_fk + species_without_fk
     
     # Get recent imports (from user activity logs if available)
     recent_activity = []
@@ -131,7 +136,7 @@ def import_census_data(request):
     ai_available = ai.is_available()
 
     context = {
-        'sites_count': Site.objects.filter(status='active').count(),
+        'sites_count': Site.objects.filter(status='active', is_archived=False).count(),
         'ai_available': ai_available,
         'species_count': Species.objects.count(),
     }
@@ -243,6 +248,7 @@ def confirm_import(request):
             request.session['import_info_messages'] = results['info_messages']
         request.session['import_ai_matches'] = results.get('ai_matches', 0)
         request.session['import_created_species'] = results.get('created_species', 0)
+        request.session['import_matched_species'] = results.get('matched_species', 0)
         
         # Clear preview data
         request.session.pop('import_preview', None)
@@ -265,6 +271,7 @@ def import_results(request):
     info_messages = request.session.pop('import_info_messages', [])
     ai_matches = request.session.pop('import_ai_matches', 0)
     created_species = request.session.pop('import_created_species', 0)
+    matched_species = request.session.pop('import_matched_species', 0)
 
     context = {
         'errors': errors,
@@ -272,6 +279,7 @@ def import_results(request):
         'has_errors': len(errors) > 0,
         'ai_matches': ai_matches,
         'created_species': created_species,
+        'matched_species': matched_species,
     }
 
     return render(request, 'locations/import_results.html', context)
@@ -333,8 +341,9 @@ def export_census_data(request):
             return redirect('locations:export_census_data')
     
     # GET request - show filter form
-    sites = Site.objects.filter(status='active').order_by('name')
-    years = CensusYear.objects.values_list('year', flat=True).distinct().order_by('-year')
+    # ✅ FIX: Filter out archived items
+    sites = Site.objects.filter(status='active', is_archived=False).order_by('name')
+    years = CensusYear.objects.filter(is_archived=False).values_list('year', flat=True).distinct().order_by('-year')
     
     context = {
         'sites': sites,
@@ -357,10 +366,16 @@ def census_totals_view(request):
     selected_year = request.GET.get('year')
     selected_month = request.GET.get('month')
     
-    # Build base query
+    # ✅ FIX: Build base query - exclude archived items
     observations = CensusObservation.objects.select_related(
         'census__month__year__site',
         'species'
+    ).filter(
+        is_archived=False,
+        census__is_archived=False,
+        census__month__is_archived=False,
+        census__month__year__is_archived=False,
+        census__month__year__site__is_archived=False
     )
     
     # Apply filters
@@ -385,7 +400,6 @@ def census_totals_view(request):
         'census__month__month'
     ).annotate(
         total_birds=Sum('count'),
-        total_species=Count('species', distinct=True),
         census_count=Count('census', distinct=True)
     ).order_by(
         'census__month__year__site__name',
@@ -393,19 +407,35 @@ def census_totals_view(request):
         'census__month__month'
     )
     
+    # ✅ FIX: Calculate species count separately using hybrid query (handles NULL FK)
+    from django.db.models import Q
+    for total in totals:
+        # Get observations for this group
+        group_obs = observations.filter(
+            census__month__year__site__id=total['census__month__year__site__id'],
+            census__month__year__year=total['census__month__year__year'],
+            census__month__month=total['census__month__month']
+        )
+        # Count distinct species by both FK and name
+        species_with_fk = group_obs.exclude(species__isnull=True).values('species').distinct().count()
+        species_without_fk = group_obs.filter(species__isnull=True).values('species_name').distinct().count()
+        total['total_species'] = species_with_fk + species_without_fk
+    
     # Pagination
     paginator = Paginator(totals, 25)  # Show 25 records per page
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
     
-    # Calculate grand totals
+    # ✅ FIX: Calculate grand totals with hybrid query
     grand_total_birds = observations.aggregate(total=Sum('count'))['total'] or 0
-    grand_total_species = observations.values('species').distinct().count()
+    grand_species_with_fk = observations.exclude(species__isnull=True).values('species').distinct().count()
+    grand_species_without_fk = observations.filter(species__isnull=True).values('species_name').distinct().count()
+    grand_total_species = grand_species_with_fk + grand_species_without_fk
     grand_total_census = observations.values('census').distinct().count()
     
-    # Get available filters
-    sites = Site.objects.filter(status='active').order_by('name')
-    years = CensusYear.objects.values_list('year', flat=True).distinct().order_by('-year')
+    # ✅ FIX: Get available filters - exclude archived
+    sites = Site.objects.filter(status='active', is_archived=False).order_by('name')
+    years = CensusYear.objects.filter(is_archived=False).values_list('year', flat=True).distinct().order_by('-year')
     
     context = {
         'page_obj': page_obj,
@@ -452,22 +482,71 @@ def census_species_breakdown(request):
         messages.warning(request, "Please select site, year, and month to view breakdown")
         return redirect('locations:census_totals')
     
-    # Get observations
+    # ✅ FIX: Get observations - filter archived and use hybrid query
+    from django.db.models import Q
+    
     observations = CensusObservation.objects.filter(
         census__month__year__site_id=site_id,
         census__month__year__year=int(year),
-        census__month__month=int(month)
+        census__month__month=int(month),
+        is_archived=False
     ).select_related('species', 'census')
     
-    # Aggregate by species
-    species_totals = observations.values(
+    # ✅ FIX: Aggregate by species - handle both FK and name
+    # Get species with FK
+    species_totals_fk = observations.exclude(species__isnull=True).values(
         'species__name',
         'species__scientific_name',
         'species__iucn_status'
     ).annotate(
         total_count=Sum('count'),
         observation_count=Count('id')
-    ).order_by('-total_count')
+    )
+    
+    # Get species without FK (by name)
+    species_totals_name = observations.filter(species__isnull=True).values(
+        'species_name'
+    ).annotate(
+        total_count=Sum('count'),
+        observation_count=Count('id')
+    )
+    
+    # Merge results
+    species_totals_dict = {}
+    for item in species_totals_fk:
+        name = item.get('species__name')
+        if name:
+            if name not in species_totals_dict:
+                species_totals_dict[name] = {
+                    'species__name': name,
+                    'species__scientific_name': item.get('species__scientific_name', ''),
+                    'species__iucn_status': item.get('species__iucn_status', 'LC'),
+                    'total_count': 0,
+                    'observation_count': 0
+                }
+            species_totals_dict[name]['total_count'] += item.get('total_count', 0)
+            species_totals_dict[name]['observation_count'] += item.get('observation_count', 0)
+    
+    for item in species_totals_name:
+        name = item.get('species_name')
+        if name:
+            if name not in species_totals_dict:
+                species_totals_dict[name] = {
+                    'species__name': name,
+                    'species__scientific_name': '',
+                    'species__iucn_status': 'LC',
+                    'total_count': 0,
+                    'observation_count': 0
+                }
+            species_totals_dict[name]['total_count'] += item.get('total_count', 0)
+            species_totals_dict[name]['observation_count'] += item.get('observation_count', 0)
+    
+    # Sort by total_count descending
+    species_totals = sorted(
+        species_totals_dict.values(),
+        key=lambda x: x['total_count'],
+        reverse=True
+    )
     
     # Get context info
     site = Site.objects.get(id=site_id)
@@ -483,7 +562,7 @@ def census_species_breakdown(request):
         'month': month,
         'month_name': month_name,
         'total_birds': observations.aggregate(total=Sum('count'))['total'] or 0,
-        'total_species': species_totals.count(),
+        'total_species': len(species_totals),
     }
     
     return render(request, 'locations/census_species_breakdown.html', context)

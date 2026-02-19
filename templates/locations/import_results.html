@@ -43,13 +43,17 @@
     {% endif %}
 
     <!-- Species Creation Info (if any) -->
-    {% if created_species %}
+    {% if created_species or matched_species %}
     <div class="alert alert-success" role="alert">
         <div class="d-flex align-items-center">
             <i class="fas fa-plus-circle fa-2x me-3"></i>
             <div>
-                <h5 class="alert-heading">🆕 Species Created Automatically!</h5>
-                <p class="mb-0">{{ created_species }} new species were created during import and added to your database.</p>
+                <h5 class="alert-heading">🆕 Species Management</h5>
+                <p class="mb-0">
+                    {% if created_species %}{{ created_species }} new species added to Species management.{% endif %}
+                    {% if matched_species %} {{ matched_species }} matched to existing species.{% endif %}
+                    {% if created_species and matched_species %}<br><small class="text-muted">{{ created_species|add:matched_species }} species total in this import.</small>{% endif %}
+                </p>
             </div>
         </div>
     </div>
