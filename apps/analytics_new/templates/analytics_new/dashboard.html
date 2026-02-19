@@ -48,6 +48,21 @@
   height: 400px; /* Same height for both pie chart and legend cards */
 }
 
+.species-bar-card {
+  overflow: hidden;
+}
+
+.species-bar-wrapper {
+  width: 100%;
+  overflow-x: hidden;
+  overflow-y: hidden;
+}
+
+.species-bar-wrapper.scrollable {
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+
 .species-legend-simple {
   height: 330px; /* Fill more of the card body space */
   overflow-y: auto;
@@ -321,48 +336,39 @@
         </ol>
     </nav>
 
-    <!-- Page Header -->
+    <!-- Page Header with KPI Badges -->
     <div class="row mb-4">
         <div class="col-12">
-            <h2 class="mb-2">
-                <i class="fas fa-chart-line text-primary me-2"></i>
-                Analytics Dashboard
-            </h2>
-            <p class="text-muted">Comprehensive monitoring and analysis of bird census data across all sites</p>
-        </div>
-    </div>
-
-    <!-- Summary Cards -->
-    <div class="row mb-4 analytics-summary-cards">
-        <div class="col-md-3 mb-3">
-            <div class="card border-0 shadow-sm bg-primary text-white">
-                <div class="card-body text-center">
-                    <small class="opacity-75">Total Birds Recorded</small>
-                    <h2 class="mb-0 mt-2">{{ total_birds|default:"0" }}</h2>
+            <div class="d-flex justify-content-between align-items-center flex-wrap">
+                <div>
+                    <h2 class="mb-2">
+                        <i class="fas fa-chart-line text-primary me-2"></i>
+                        Analytics Dashboard
+                    </h2>
+                    <p class="text-muted mb-0">Comprehensive monitoring and analysis of bird census data across all sites</p>
                 </div>
-            </div>
-        </div>
-        <div class="col-md-3 mb-3">
-            <div class="card border-0 shadow-sm bg-success text-white">
-                <div class="card-body text-center">
-                    <small class="opacity-75">Active Sites</small>
-                    <h2 class="mb-0 mt-2">{{ total_sites|default:"0" }}</h2>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3 mb-3">
-            <div class="card border-0 shadow-sm bg-info text-white">
-                <div class="card-body text-center">
-                    <small class="opacity-75">Species Observed</small>
-                    <h2 class="mb-0 mt-2">{{ total_species|default:"0" }}</h2>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3 mb-3">
-            <div class="card border-0 shadow-sm bg-warning text-white">
-                <div class="card-body text-center">
-                    <small class="opacity-75">Recent Surveys</small>
-                    <h2 class="mb-0 mt-2">{{ recent_census.count|default:"0" }}</h2>
+                <!-- KPI Badges on the right -->
+                <div class="d-flex flex-wrap gap-2 align-items-center mt-2 mt-md-0">
+                    <span class="badge bg-primary rounded-pill px-3 py-2" style="font-size: 0.9rem;">
+                        <i class="fas fa-dove me-1"></i>
+                        <strong>{{ total_birds|default:"0" }}</strong>
+                        <small class="ms-1 opacity-75">Total Birds</small>
+                    </span>
+                    <span class="badge bg-success rounded-pill px-3 py-2" style="font-size: 0.9rem;">
+                        <i class="fas fa-map-marker-alt me-1"></i>
+                        <strong>{{ total_sites|default:"0" }}</strong>
+                        <small class="ms-1 opacity-75">Active Sites</small>
+                    </span>
+                    <span class="badge bg-info rounded-pill px-3 py-2" style="font-size: 0.9rem;">
+                        <i class="fas fa-paw me-1"></i>
+                        <strong>{{ total_species|default:"0" }}</strong>
+                        <small class="ms-1 opacity-75">Species</small>
+                    </span>
+                    <span class="badge bg-warning rounded-pill px-3 py-2" style="font-size: 0.9rem;">
+                        <i class="fas fa-clipboard-list me-1"></i>
+                        <strong>{{ recent_census.count|default:"0" }}</strong>
+                        <small class="ms-1 opacity-75">Surveys</small>
+                    </span>
                 </div>
             </div>
         </div>
@@ -376,8 +382,10 @@
                     <h5 class="mb-0"><i class="fas fa-chart-bar me-2"></i>All Species Distribution</h5>
                     <small class="text-muted">Hover over bars to see species details</small>
                 </div>
-                <div class="card-body">
-                    <canvas id="speciesBarChart" width="800" height="300"></canvas>
+                <div class="card-body species-bar-card">
+                    <div class="species-bar-wrapper">
+                        <canvas id="speciesBarChart" width="800" height="300"></canvas>
+                    </div>
                 </div>
             </div>
         </div>
@@ -649,33 +657,23 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
     // Full-Width Species Bar Chart
-    const speciesBarCtx = document.getElementById('speciesBarChart').getContext('2d');
+    const speciesBarCanvas = document.getElementById('speciesBarChart');
+    const speciesBarWrapper = document.querySelector('.species-bar-wrapper');
+    const speciesBarCtx = speciesBarCanvas.getContext('2d');
     
-    // Alternative approach: Force canvas size and disable Chart.js auto-sizing
-    if (isMobile) {
-        // Set canvas dimensions directly
-        const canvas = document.getElementById('speciesBarChart');
-        const container = canvas.parentElement;
-        
-        // Force container to allow overflow
-        container.style.overflowX = 'auto';
-        container.style.overflowY = 'hidden';
-        container.style.width = '100%';
-        
-        // Set canvas dimensions
-        canvas.width = 1200; // Even wider to ensure all labels fit
-        canvas.height = 250;
-        canvas.style.width = '1200px';
-        canvas.style.height = '250px';
-        canvas.style.display = 'inline-block';
-        canvas.style.minWidth = '1200px';
-        
-        console.log('Mobile bar chart setup:', {
-            canvasWidth: canvas.style.width,
-            canvasHeight: canvas.style.height,
-            containerWidth: container.style.width,
-            containerOverflow: container.style.overflowX
-        });
+    // Dynamic canvas sizing based on number of species
+    const speciesCount = chartData.speciesData.labels.length;
+    const baseBarWidth = window.innerWidth <= 768 ? 90 : 70;
+    const wrapperWidth = speciesBarWrapper.offsetWidth || 800;
+    const dynamicWidth = Math.max(speciesCount * baseBarWidth, wrapperWidth);
+    
+    speciesBarCanvas.width = dynamicWidth;
+    speciesBarCanvas.style.width = `${dynamicWidth}px`;
+    
+    if (dynamicWidth > wrapperWidth) {
+        speciesBarWrapper.classList.add('scrollable');
+    } else {
+        speciesBarWrapper.classList.remove('scrollable');
     }
     
     const speciesBarChart = new Chart(speciesBarCtx, {

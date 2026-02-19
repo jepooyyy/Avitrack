@@ -17,22 +17,23 @@ class Migration(migrations.Migration):
             model_name='censusanalytics',
             name='census_observation',
         ),
-        migrations.AlterUniqueTogether(
-            name='censusrecord',
-            unique_together=None,
-        ),
-        migrations.RemoveField(
-            model_name='censusrecord',
-            name='observer',
-        ),
-        migrations.RemoveField(
-            model_name='censusrecord',
-            name='site',
-        ),
-        migrations.RemoveField(
-            model_name='censusrecord',
-            name='verified_by',
-        ),
+        # CensusRecord was already deleted in 0003, skip these operations
+        # migrations.AlterUniqueTogether(
+        #     name='censusrecord',
+        #     unique_together=None,
+        # ),
+        # migrations.RemoveField(
+        #     model_name='censusrecord',
+        #     name='observer',
+        # ),
+        # migrations.RemoveField(
+        #     model_name='censusrecord',
+        #     name='site',
+        # ),
+        # migrations.RemoveField(
+        #     model_name='censusrecord',
+        #     name='verified_by',
+        # ),
         migrations.RemoveField(
             model_name='siteanalytics',
             name='site',
@@ -137,10 +138,12 @@ class Migration(migrations.Migration):
         migrations.DeleteModel(
             name='CensusAnalytics',
         ),
-        migrations.DeleteModel(
-            name='CensusRecord',
-        ),
-        migrations.DeleteModel(
-            name='SiteAnalytics',
-        ),
+        # CensusRecord was already deleted in 0003, skip this
+        # migrations.DeleteModel(
+        #     name='CensusRecord',
+        # ),
+        # SiteAnalytics was already deleted in 0003, skip this
+        # migrations.DeleteModel(
+        #     name='SiteAnalytics',
+        # ),
     ]

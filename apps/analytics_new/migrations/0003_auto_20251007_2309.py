@@ -35,6 +35,17 @@ class Migration(migrations.Migration):
                 'verbose_name_plural': 'Species Analytics',
             },
         ),
+        # Delete old models from 0001 before creating new ones
+        # Must delete in dependency order: CensusRecord depends on SiteAnalytics
+        migrations.DeleteModel(
+            name='CensusRecord',
+        ),
+        migrations.DeleteModel(
+            name='PopulationTrend',
+        ),
+        migrations.DeleteModel(
+            name='SiteAnalytics',
+        ),
         migrations.CreateModel(
             name='SiteAnalytics',
             fields=[

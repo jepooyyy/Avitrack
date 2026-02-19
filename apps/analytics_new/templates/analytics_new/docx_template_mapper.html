@@ -508,9 +508,19 @@
                     <input type="hidden" name="census_id" value="{{ selected_census.id }}">
                     {% for field in field_data %}
                     <input type="hidden" 
-                           name="{% if field.type == 'bird_count' %}bird_count_{{ field.field_key|slice:'5:' }}{% else %}{{ field.field_key }}{% endif %}" 
+                           name="{{ field.field_key }}" 
                            value="{{ field.value }}"
-                           data-field-key="{% if field.type == 'bird_count' %}bird_count_{{ field.field_key|slice:'5:' }}{% else %}{{ field.field_key }}{% endif %}">
+                           data-field-key="{{ field.field_key }}"
+                           id="hidden-{{ field.field_key }}">
+                    {% endfor %}
+                    <!-- ✅ FIX: Ensure totals are included in form (will be updated by JavaScript) -->
+                    {% for field in site_details_data %}
+                        {% if field.field_key == 'total_species' or field.field_key == 'total_birds' %}
+                        <input type="hidden" 
+                               name="{{ field.field_key }}" 
+                               value="{{ field.value }}"
+                               id="hidden-{{ field.field_key }}">
+                        {% endif %}
                     {% endfor %}
                     <button type="submit" class="btn btn-primary" style="padding: 10px 20px; font-weight: 600;">
                         <i class="fas fa-file-word me-2"></i>Generate DOCX
@@ -520,7 +530,7 @@
             </div>
             
             {% if selected_census %}
-            <div class="preview-area" style="max-height: calc(100vh - 250px); overflow-y: auto;">
+            <div class="preview-area">
                 <!-- Site Information Summary -->
                 <div style="margin-bottom: 20px;">
                     <h6 style="margin-bottom: 15px; color: #333; border-bottom: 2px solid #007bff; padding-bottom: 5px;">
@@ -552,7 +562,7 @@
                         <div class="preview-box" style="background: #e7f3ff; border: 2px solid #007bff; margin-bottom: 0;">
                             <div>
                                 <div class="preview-label" style="color: #007bff; font-weight: 700; font-size: 13px;">Total Species</div>
-                                <div class="preview-value" style="color: #007bff; font-size: 24px; font-weight: 700;">
+                                <div class="preview-value" style="color: #007bff; font-size: 24px; font-weight: 700;" data-total-species>
                                     {% for field in site_details_data %}
                                         {% if field.field_key == 'total_species' %}{{ field.value }}{% endif %}
                                     {% endfor %}
@@ -562,7 +572,7 @@
                         <div class="preview-box" style="background: #d4edda; border: 2px solid #28a745; margin-bottom: 0;">
                             <div>
                                 <div class="preview-label" style="color: #28a745; font-weight: 700; font-size: 13px;">Total Birds</div>
-                                <div class="preview-value" style="color: #28a745; font-size: 24px; font-weight: 700;">
+                                <div class="preview-value" style="color: #28a745; font-size: 24px; font-weight: 700;" data-total-birds>
                                     {% for field in site_details_data %}
                                         {% if field.field_key == 'total_birds' %}{{ field.value }}{% endif %}
                                     {% endfor %}
@@ -646,7 +656,7 @@ function toggleColumns() {
 
 // Update preview form and preview display when values change
 document.addEventListener('DOMContentLoaded', function() {
-    const inputs = document.querySelectorAll('.field-value input');
+    const inputs = document.querySelectorAll('.field-value input[type="text"]');
     const previewForm = document.getElementById('preview-generate-form');
     
     inputs.forEach(input => {
@@ -654,11 +664,14 @@ document.addEventListener('DOMContentLoaded', function() {
             const fieldKey = this.name;
             const newValue = this.value;
             
-            // Update preview form hidden input
+            // ✅ FIX: Update preview form hidden input by matching name exactly
             if (previewForm) {
                 const hiddenInput = previewForm.querySelector(`input[name="${fieldKey}"]`);
                 if (hiddenInput) {
                     hiddenInput.value = newValue;
+                    console.log(`Updated hidden input ${fieldKey} to ${newValue}`); // Debug log
+                } else {
+                    console.warn(`Hidden input not found for field: ${fieldKey}`); // Debug log
                 }
             }
             
@@ -667,8 +680,57 @@ document.addEventListener('DOMContentLoaded', function() {
             if (previewElement) {
                 previewElement.textContent = newValue;
             }
+            
+            // Update totals if this is a bird count
+            if (fieldKey.startsWith('bird_count_')) {
+                updateTotals();
+            }
         });
     });
+    
+    // Function to recalculate totals when counts change
+    function updateTotals() {
+        const birdCountInputs = document.querySelectorAll('input[name^="bird_count_"]');
+        let totalBirds = 0;
+        const speciesSet = new Set();
+        
+        birdCountInputs.forEach(input => {
+            const count = parseInt(input.value) || 0;
+            totalBirds += count;
+            
+            // Get species name from the row
+            const row = input.closest('tr');
+            if (row) {
+                const speciesName = row.querySelector('td:first-child').textContent.trim();
+                if (speciesName && count > 0) {
+                    speciesSet.add(speciesName);
+                }
+            }
+        });
+        
+        // Update total birds display if element exists
+        const totalBirdsElement = document.querySelector('[data-total-birds]');
+        if (totalBirdsElement) {
+            totalBirdsElement.textContent = totalBirds;
+        }
+        
+        // Update total species display if element exists
+        const totalSpeciesElement = document.querySelector('[data-total-species]');
+        if (totalSpeciesElement) {
+            totalSpeciesElement.textContent = speciesSet.size;
+        }
+        
+        // Update hidden form inputs for totals
+        if (previewForm) {
+            const totalBirdsHidden = previewForm.querySelector('input[name="total_birds"]');
+            const totalSpeciesHidden = previewForm.querySelector('input[name="total_species"]');
+            if (totalBirdsHidden) totalBirdsHidden.value = totalBirds;
+            if (totalSpeciesHidden) totalSpeciesHidden.value = speciesSet.size;
+        }
+    }
+    
+    // Make updateTotals available globally for manual calls
+    window.updateTotals = updateTotals;
 });
 </script>
 {% endblock %}

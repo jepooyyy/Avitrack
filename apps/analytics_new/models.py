@@ -57,11 +57,13 @@ class SpeciesAnalytics(models.Model):
 
     def update_from_census_data(self):
         """Update analytics from census observations"""
-        from django.db.models import Sum, Count
+        from django.db.models import Sum, Count, Q
         from apps.locations.models import CensusObservation
 
-        # Get all observations for this species
-        observations = CensusObservation.objects.filter(species=self.species)
+        # ✅ FIX: Get all observations for this species - use hybrid query
+        observations = CensusObservation.objects.filter(
+            Q(species=self.species) | Q(species_name__iexact=self.species.name)
+        )
 
         # Calculate totals
         self.total_count = observations.aggregate(total=Sum('count'))['total'] or 0

@@ -26,131 +26,277 @@ from datetime import datetime
 @permission_required('can_access_analytics')
 def dashboard_view(request):
     """Main analytics dashboard reading directly from operational data"""
+    
+    try:
+        # Get summary statistics from census observations
+        from django.db.models import Sum, Count, Q
+        from apps.locations.models import CensusObservation, Census, Site
 
-    # Get summary statistics from census observations
-    from django.db.models import Sum, Count
-    from apps.locations.models import CensusObservation, Census, Site
+        # Total birds from all census observations
+        total_birds = CensusObservation.objects.aggregate(total=Sum('count'))['total'] or 0
 
-    # Total birds from all census observations
-    total_birds = CensusObservation.objects.aggregate(total=Sum('count'))['total'] or 0
+        # Count active sites and species
+        total_sites = Site.objects.filter(is_archived=False).count()
 
-    # Count active sites and species
-    total_sites = Site.objects.filter(is_archived=False).count()
+        # ✅ FIX: Count species with observations - handle both FK and name
+        species_with_fk = CensusObservation.objects.exclude(species__isnull=True).values('species').distinct().count()
+        species_without_fk = CensusObservation.objects.filter(species__isnull=True).values('species_name').distinct().count()
+        species_with_observations = species_with_fk + species_without_fk
 
-    # Count species with observations
-    species_with_observations = CensusObservation.objects.values('species').distinct().count()
+        # Recent census records (last 10 records)
+        recent_census = Census.objects.select_related('lead_observer', 'month__year__site').order_by('-census_date')[:10]
 
-    # Recent census records (last 10 records)
-    recent_census = Census.objects.select_related('lead_observer', 'month__year__site').order_by('-census_date')[:10]
+        # Species breakdown - get top species by count
+        from apps.fauna.models import Species
 
-    # Species breakdown - get top species by count
-    from apps.fauna.models import Species
+        # ✅ FIX: Get top species from BOTH FK and name fields
+        # Get top species with FK
+        top_species_fk = CensusObservation.objects.exclude(species__isnull=True).values(
+            'species__name', 'species__scientific_name', 'species__iucn_status'
+        ).annotate(
+            total_count=Sum('count')
+        ).order_by('-total_count')[:15]
+        
+        # Get top species without FK (by name)
+        top_species_name = CensusObservation.objects.filter(species__isnull=True).values(
+            'species_name'
+        ).annotate(
+            total_count=Sum('count')
+        ).order_by('-total_count')[:15]
+        
+        # Combine and merge results
+        species_counts_dict = {}
+        for item in top_species_fk:
+            name = item['species__name']
+            if name and name not in species_counts_dict:
+                species_counts_dict[name] = {
+                    'name': name,
+                    'scientific_name': item.get('species__scientific_name', ''),
+                    'count': 0,
+                    'iucn_status': item.get('species__iucn_status', 'LC')
+                }
+            if name:
+                species_counts_dict[name]['count'] += item['total_count']
+        
+        for item in top_species_name:
+            name = item['species_name']
+            if name and name not in species_counts_dict:
+                species_counts_dict[name] = {
+                    'name': name,
+                    'scientific_name': '',
+                    'count': 0,
+                    'iucn_status': 'LC'
+                }
+            if name:
+                species_counts_dict[name]['count'] += item['total_count']
+        
+        # Sort by count and take top 10
+        top_species_data = sorted(
+            species_counts_dict.values(),
+            key=lambda x: x['count'],
+            reverse=True
+        )[:10]
 
-    # Get top 10 species by total count
-    top_species_data = CensusObservation.objects.values('species__name', 'species__scientific_name', 'species__iucn_status').annotate(
-        total_count=Sum('count')
-    ).order_by('-total_count')[:10]
-
-    species_data = []
-    for species_data_item in top_species_data:
-        species_data.append({
-            'name': species_data_item['species__name'] or 'Unknown Species',
-            'scientific_name': species_data_item['species__scientific_name'] or '-',
-            'count': species_data_item['total_count'] or 0,
-            'iucn_status': species_data_item['species__iucn_status'] or 'LC',
-        })
-
-    # Get top sites by bird count
-    site_counts = CensusObservation.objects.values('census__month__year__site').annotate(
-        total_birds=Sum('count'),
-        species_count=Count('species', distinct=True)
-    ).order_by('-total_birds')[:5]
-
-    # Optimize query: fetch all sites in one query to avoid N+1 problem
-    site_ids = [sc['census__month__year__site'] for sc in site_counts if sc['census__month__year__site']]
-    # Bug fix: Empty list in id__in returns all objects, so check for empty list first
-    if site_ids:
-        sites_dict = {site.id: site for site in Site.objects.filter(id__in=site_ids)}
-    else:
-        sites_dict = {}  # Return empty dict when no sites exist
-
-    top_sites = []
-    for site_count in site_counts:
-        site_id = site_count['census__month__year__site']
-        if site_id and site_id in sites_dict:
-            top_sites.append({
-                'site': sites_dict[site_id],
-                'total_birds': site_count['total_birds'],
-                'species_count': site_count['species_count'],
+        # ✅ FIX: Convert merged data structure to display format
+        species_data = []
+        for species_data_item in top_species_data:
+            species_data.append({
+                'name': species_data_item.get('name', 'Unknown Species'),
+                'scientific_name': species_data_item.get('scientific_name', '-'),
+                'count': species_data_item.get('count', 0),
+                'iucn_status': species_data_item.get('iucn_status', 'LC'),
             })
 
-    context = {
-        'total_birds': total_birds,
-        'total_sites': total_sites,
-        'total_species': species_with_observations,
-        'recent_census': recent_census,
-        'species_data': species_data,
-        'top_sites': top_sites,
-        'page_title': 'Analytics Dashboard',
-    }
+        # ✅ FIX: Get top sites by bird count - count species by both FK and name
+        site_counts = CensusObservation.objects.values('census__month__year__site').annotate(
+            total_birds=Sum('count')
+        ).order_by('-total_birds')[:5]
+        
+        # Calculate species count per site (handling NULL FK)
+        for site_count in site_counts:
+            site_id = site_count['census__month__year__site']
+            if site_id:
+                site_obs = CensusObservation.objects.filter(census__month__year__site_id=site_id)
+                species_with_fk = site_obs.exclude(species__isnull=True).values('species').distinct().count()
+                species_without_fk = site_obs.filter(species__isnull=True).values('species_name').distinct().count()
+                site_count['species_count'] = species_with_fk + species_without_fk
+            else:
+                site_count['species_count'] = 0
 
-    return render(request, 'analytics_new/dashboard.html', context)
+        # Optimize query: fetch all sites in one query to avoid N+1 problem
+        site_ids = [sc['census__month__year__site'] for sc in site_counts if sc['census__month__year__site']]
+        # Bug fix: Empty list in id__in returns all objects, so check for empty list first
+        if site_ids:
+            sites_dict = {site.id: site for site in Site.objects.filter(id__in=site_ids)}
+        else:
+            sites_dict = {}  # Return empty dict when no sites exist
+
+        top_sites = []
+        for site_count in site_counts:
+            site_id = site_count['census__month__year__site']
+            if site_id and site_id in sites_dict:
+                top_sites.append({
+                    'site': sites_dict[site_id],
+                    'total_birds': site_count['total_birds'],
+                    'species_count': site_count['species_count'],
+                })
+
+        context = {
+            'total_birds': total_birds,
+            'total_sites': total_sites,
+            'total_species': species_with_observations,
+            'recent_census': recent_census,
+            'species_data': species_data,
+            'top_sites': top_sites,
+            'page_title': 'Analytics Dashboard',
+        }
+
+        return render(request, 'analytics_new/dashboard.html', context)
+    
+    except Exception as e:
+        import traceback
+        error_details = traceback.format_exc()
+        print(f"Dashboard Error: {error_details}")
+        messages.error(request, f"Error loading dashboard: {str(e)}")
+        # Return empty context to prevent template errors
+        return render(request, 'analytics_new/dashboard.html', {
+            'total_birds': 0,
+            'total_sites': 0,
+            'total_species': 0,
+            'recent_census': [],
+            'species_data': [],
+            'top_sites': [],
+            'page_title': 'Analytics Dashboard',
+        })
 
 
 @login_required
 @permission_required('can_access_analytics')
 def species_analytics_view(request):
-    """Species-specific analytics reading from operational data"""
+    """Species-specific analytics with filtering support"""
 
-    from apps.fauna.models import Species
-    from apps.locations.models import CensusObservation
-    from django.db.models import Sum, Count, Avg
+    from apps.fauna.models import Species, BirdFamily
+    from apps.locations.models import CensusObservation, Site
+    from django.db.models import Sum, Count, Avg, Max, Q
+    from django.utils import timezone
+    from datetime import datetime
 
-    # Get target species (egrets and herons)
-    target_species = Species.objects.filter(
-        name__icontains='egret'
-    ) | Species.objects.filter(
-        name__icontains='heron'
-    )
+    # Parse filter parameters
+    start_date = request.GET.get('start_date')
+    end_date = request.GET.get('end_date')
+    site_id = request.GET.get('site')
+    species_id = request.GET.get('species')
+    family_id = request.GET.get('family')
 
-    # Get analytics for each species
-    species_with_data = []
-    for species in target_species:
+    # Build base observations query with filters
+    observations_base = CensusObservation.objects.select_related(
+        'species', 'census', 'census__month', 'census__month__year', 'census__month__year__site'
+    ).filter(is_archived=False)
+
+    # Apply date filters
+    if start_date:
+        try:
+            start_dt = datetime.strptime(start_date, '%Y-%m-%d').date()
+            observations_base = observations_base.filter(census__census_date__gte=start_dt)
+        except ValueError:
+            pass
+
+    if end_date:
+        try:
+            end_dt = datetime.strptime(end_date, '%Y-%m-%d').date()
+            observations_base = observations_base.filter(census__census_date__lte=end_dt)
+        except ValueError:
+            pass
+
+    # Apply site filter
+    if site_id:
+        observations_base = observations_base.filter(census__month__year__site_id=site_id)
+
+    # Apply species filter
+    if species_id:
+        observations_base = observations_base.filter(
+            Q(species_id=species_id) | Q(species_name__iexact=Species.objects.get(id=species_id).name)
+        )
+
+    # Apply family filter
+    if family_id:
+        family = BirdFamily.objects.get(id=family_id)
+        family_species = Species.objects.filter(family=family)
+        observations_base = observations_base.filter(
+            Q(species__in=family_species) | Q(species_name__in=[s.name for s in family_species])
+        )
+
+    # Get all unique species from filtered observations
+    species_ids = observations_base.exclude(species__isnull=True).values_list('species', flat=True).distinct()
+    species_names = observations_base.filter(species__isnull=True).values_list('species_name', flat=True).distinct()
+
+    # Build species queryset
+    species_qs = Species.objects.filter(id__in=species_ids)
+    if species_names:
+        species_qs = species_qs | Species.objects.filter(name__in=species_names)
+
+    # If no filters, show all species (or limit to common ones)
+    if not any([start_date, end_date, site_id, species_id, family_id]):
+        species_qs = Species.objects.all()[:100]  # Limit to prevent performance issues
+
+    # Calculate statistics for each species
+    species_stats = []
+    total_birds_filtered = 0
+    total_species_count = 0
+
+    for species in species_qs.distinct():
         # Get observations for this species
-        observations = CensusObservation.objects.filter(species=species)
+        species_obs = observations_base.filter(
+            Q(species=species) | Q(species_name__iexact=species.name)
+        )
 
-        if observations.exists():
-            # Calculate statistics
-            total_count = observations.aggregate(total=Sum('count'))['total'] or 0
-            sites_with_presence = observations.values('census__month__year__site').distinct().count()
-            avg_count = observations.aggregate(avg=Avg('count'))['avg'] or 0
+        if not species_obs.exists():
+            continue
 
-            # Get most recent observation
-            recent_obs = observations.order_by('-census__census_date').first()
+        # Calculate statistics
+        total_count = species_obs.aggregate(total=Sum('count'))['total'] or 0
+        sites_present = species_obs.values('census__month__year__site').distinct().count()
+        avg_count = species_obs.aggregate(avg=Avg('count'))['avg'] or 0
+        last_seen = species_obs.aggregate(last=Max('census__census_date'))['last']
 
-            # Create analytics-like object structure for template compatibility
-            class AnalyticsObj:
-                def __init__(self, species, total_count, sites_with_presence, iucn_status):
-                    self.species = species
-                    self.total_count = total_count
-                    self.sites_with_presence = sites_with_presence
-                    self.iucn_status = iucn_status
+        total_birds_filtered += total_count
+        total_species_count += 1
 
-                def get_species_display(self):
-                    return self.species.name
-
-            analytics_obj = AnalyticsObj(species, total_count, sites_with_presence, getattr(species, 'iucn_status', 'LC'))
-
-            species_with_data.append({
-                'analytics': analytics_obj,
-                'recent_trend': None,  # For now, no trend data
-            })
+        species_stats.append({
+            'display_name': species.name,
+            'scientific_name': species.scientific_name,
+            'family_name': species.family.name if species.family else 'Unknown',
+            'iucn_status': species.iucn_status if hasattr(species, 'iucn_status') else 'LC',
+            'total_count': total_count,
+            'sites_present': sites_present,
+            'average_count': round(avg_count, 1),
+            'last_seen': last_seen,
+        })
 
     # Sort by total count descending
-    species_with_data.sort(key=lambda x: x['analytics'].total_count, reverse=True)
+    species_stats.sort(key=lambda x: x['total_count'], reverse=True)
+
+    # Prepare filter choices
+    site_choices = Site.objects.filter(is_archived=False).order_by('name')
+    species_choices = Species.objects.all().order_by('name')[:500]  # Limit for performance
+    family_choices = BirdFamily.objects.all().order_by('name')
 
     context = {
-        'species_with_trends': species_with_data,
+        'species_stats': species_stats,
+        'filters': {
+            'start_date': start_date or '',
+            'end_date': end_date or '',
+            'site': site_id or '',
+            'species': species_id or '',
+            'family': family_id or '',
+        },
+        'site_choices': site_choices,
+        'species_choices': species_choices,
+        'family_choices': family_choices,
+        'summary': {
+            'total_birds': total_birds_filtered,
+            'total_species': total_species_count,
+        },
         'page_title': 'Species Analytics',
     }
 
@@ -180,7 +326,10 @@ def site_analytics_view(request):
 
             # Calculate statistics
             total_birds = observations.aggregate(total=Sum('count'))['total'] or 0
-            species_diversity = observations.values('species').distinct().count()
+            # ✅ FIX: Count species diversity by both FK and name
+            species_with_fk = observations.exclude(species__isnull=True).values('species').distinct().count()
+            species_without_fk = observations.filter(species__isnull=True).values('species_name').distinct().count()
+            species_diversity = species_with_fk + species_without_fk
             total_census = census_records.count()
 
             # Get most recent census
@@ -250,11 +399,14 @@ def census_records_view(request):
     # If no date filters provided, show all records by default
     # (removed 60-day filter to show all data)
 
-    # Apply species filter if provided
+    # ✅ FIX: Apply species filter if provided - handle both FK and name
     if species_filter:
         # Filter census records that have observations of the specified species
+        # Use Q objects to match both FK and name fields
+        from django.db.models import Q
         records = records.filter(
-            observations__species__name__icontains=species_filter
+            Q(observations__species__name__icontains=species_filter) |
+            Q(observations__species_name__icontains=species_filter)
         ).distinct()
 
     records = records.order_by('-census_date')
@@ -464,8 +616,10 @@ def generate_comprehensive_report(config, user):
             target_species = Species.objects.filter(is_archived=False)
 
         for species in target_species:
+            # ✅ FIX: Query by BOTH FK and species_name to include all observations
+            # This handles cases where FK might be NULL (old data or edge cases)
             observations = CensusObservation.objects.filter(
-                species=species,
+                Q(species=species) | Q(species_name__iexact=species.name),
                 census__census_date__gte=start_date,
                 census__census_date__lte=end_date,
                 is_archived=False
@@ -516,7 +670,13 @@ def generate_comprehensive_report(config, user):
 
             if observations.exists():
                 total_birds = observations.aggregate(total=Sum('count'))['total'] or 0
-                species_diversity = observations.values('species').distinct().count()
+                
+                # ✅ FIX: Count distinct species by species_name (always populated)
+                # This ensures we count all species, even when FK is NULL
+                species_with_fk = observations.exclude(species__isnull=True).values('species').distinct().count()
+                species_without_fk = observations.filter(species__isnull=True).values('species_name').distinct().count()
+                species_diversity = species_with_fk + species_without_fk
+                
                 census_count = Census.objects.filter(
                     month__year__site=site,
                     census_date__gte=start_date,
@@ -524,11 +684,48 @@ def generate_comprehensive_report(config, user):
                 ).count()
                 avg_birds_per_census = total_birds / census_count if census_count > 0 else 0
                 
-                top_species = observations.values(
+                # ✅ FIX: Get top species from BOTH FK and name fields
+                # Combine results from both queries
+                top_species_fk = observations.exclude(species__isnull=True).values(
                     'species__name', 'species__scientific_name'
                 ).annotate(
                     species_count=Sum('count')
-                ).order_by('-species_count')[:5]
+                ).order_by('-species_count')[:10]
+                
+                top_species_name = observations.filter(species__isnull=True).values(
+                    'species_name'
+                ).annotate(
+                    species_count=Sum('count')
+                ).order_by('-species_count')[:10]
+                
+                # Combine and merge results
+                species_counts_dict = {}
+                for item in top_species_fk:
+                    name = item['species__name']
+                    if name not in species_counts_dict:
+                        species_counts_dict[name] = {
+                            'species__name': name,
+                            'species__scientific_name': item.get('species__scientific_name', ''),
+                            'species_count': 0
+                        }
+                    species_counts_dict[name]['species_count'] += item['species_count']
+                
+                for item in top_species_name:
+                    name = item['species_name']
+                    if name not in species_counts_dict:
+                        species_counts_dict[name] = {
+                            'species__name': name,
+                            'species__scientific_name': '',
+                            'species_count': 0
+                        }
+                    species_counts_dict[name]['species_count'] += item['species_count']
+                
+                # Sort by count and take top 5
+                top_species = sorted(
+                    species_counts_dict.values(),
+                    key=lambda x: x['species_count'],
+                    reverse=True
+                )[:5]
 
                 sites_data.append({
                     'name': site.name,
@@ -551,18 +748,45 @@ def generate_comprehensive_report(config, user):
     # Focus: Trend analysis only - year-over-year changes, trend directions, statistical trends
     elif config.report_type == "POPULATION_TRENDS":
         trends_data = []
-        species_with_data = Species.objects.filter(
+        
+        # ✅ FIX: Find species with data by BOTH FK and name matching
+        # First, get species with FK set in observations
+        species_with_fk = Species.objects.filter(
             census_observations__census__census_date__gte=start_date,
             census_observations__census__census_date__lte=end_date,
             is_archived=False
         ).distinct()
         
+        # Also find species names from observations without FK
+        species_names_without_fk = CensusObservation.objects.filter(
+            species__isnull=True,
+            census__census_date__gte=start_date,
+            census__census_date__lte=end_date,
+            is_archived=False
+        ).values_list('species_name', flat=True).distinct()
+        
+        # Combine: use species with FK, and try to match names to Species objects
+        species_with_data = list(species_with_fk)
         if species_filter:
-            species_with_data = species_with_data.filter(name__in=species_filter)
+            species_with_data = [s for s in species_with_data if s.name in species_filter]
+        
+        # Add species found by name matching (if they exist in Species table)
+        for name in species_names_without_fk:
+            if species_filter and name not in species_filter:
+                continue
+            try:
+                species = Species.objects.get(name__iexact=name, is_archived=False)
+                if species not in species_with_data:
+                    species_with_data.append(species)
+            except Species.DoesNotExist:
+                # Species name not in Species table - skip for now
+                # Could add to trends_data directly with just name
+                pass
         
         for species in species_with_data:
+            # ✅ FIX: Query by BOTH FK and species_name
             observations = CensusObservation.objects.filter(
-                species=species,
+                Q(species=species) | Q(species_name__iexact=species.name),
                 census__census_date__gte=start_date,
                 census__census_date__lte=end_date,
                 is_archived=False
@@ -607,18 +831,42 @@ def generate_comprehensive_report(config, user):
     # Focus: Conservation information only - IUCN status, threatened species, conservation priorities
     elif config.report_type == "CONSERVATION_STATUS":
         status_groups = defaultdict(list)
-        species_with_data = Species.objects.filter(
+        
+        # ✅ FIX: Find species with data by BOTH FK and name matching
+        species_with_fk = Species.objects.filter(
             census_observations__census__census_date__gte=start_date,
             census_observations__census__census_date__lte=end_date,
             is_archived=False
         ).distinct()
         
+        # Also find species names from observations without FK
+        species_names_without_fk = CensusObservation.objects.filter(
+            species__isnull=True,
+            census__census_date__gte=start_date,
+            census__census_date__lte=end_date,
+            is_archived=False
+        ).values_list('species_name', flat=True).distinct()
+        
+        # Combine species
+        species_with_data = list(species_with_fk)
         if species_filter:
-            species_with_data = species_with_data.filter(name__in=species_filter)
+            species_with_data = [s for s in species_with_data if s.name in species_filter]
+        
+        # Add species found by name matching
+        for name in species_names_without_fk:
+            if species_filter and name not in species_filter:
+                continue
+            try:
+                species = Species.objects.get(name__iexact=name, is_archived=False)
+                if species not in species_with_data:
+                    species_with_data.append(species)
+            except Species.DoesNotExist:
+                pass
         
         for species in species_with_data:
+            # ✅ FIX: Query by BOTH FK and species_name
             observations = CensusObservation.objects.filter(
-                species=species,
+                Q(species=species) | Q(species_name__iexact=species.name),
                 census__census_date__gte=start_date,
                 census__census_date__lte=end_date,
                 is_archived=False
@@ -641,9 +889,11 @@ def generate_comprehensive_report(config, user):
             if status in status_groups:
                 species_list = sorted(status_groups[status], key=lambda x: x['total_count'], reverse=True)
                 total_for_status = sum(s['total_count'] for s in species_list)
+                # Get status display name from choices
+                choices_dict: dict[str, str] = dict(Species.IUCNStatus.choices)  # type: ignore
                 conservation_data.append({
                     'status': status,
-                    'status_display': dict(Species.IUCNStatus.choices).get(status, status),
+                    'status_display': choices_dict.get(status, status),  # type: ignore
                     'species_count': len(species_list),
                     'total_count': total_for_status,
                     'species_list': species_list,
@@ -694,7 +944,10 @@ def generate_comprehensive_report(config, user):
                 is_archived=False
             )
             total_birds = observations.aggregate(total=Sum('count'))['total'] or 0
-            species_count = observations.values('species').distinct().count()
+            # ✅ FIX: Count species by both FK and name
+            species_with_fk = observations.exclude(species__isnull=True).values('species').distinct().count()
+            species_without_fk = observations.filter(species__isnull=True).values('species_name').distinct().count()
+            species_count = species_with_fk + species_without_fk
             avg_birds_per_census = total_birds / month_info['census_count'] if month_info['census_count'] > 0 else 0
             
             monthly_summaries.append({
@@ -1362,37 +1615,78 @@ def annual_trends_report_view(request):
     - Top 3 species abundance comparison
     - Species diversity over time
     """
-    from apps.locations.models import CensusObservation, Census
-    from apps.fauna.models import Species
-    from django.db.models import Sum, Count
-    from django.db.models.functions import ExtractYear
-    import json
-    
-    # Get year filter from request (optional)
-    year_filter = request.GET.get('year')
-    
-    # ========== 1. TOP 5 SPECIES COMPOSITION ==========
-    top_5_species = CensusObservation.objects.values(
-        'species__name', 
-        'species__scientific_name',
-        'species__iucn_status'
-    ).annotate(
-        total_count=Sum('count')
-    ).order_by('-total_count')[:5]
-    
-    # ========== 2. YEAR-OVER-YEAR TRENDS (2020-2022) ==========
-    # Get observations grouped by year
-    yearly_data_raw = CensusObservation.objects.annotate(
+    try:
+        from apps.locations.models import CensusObservation, Census
+        from apps.fauna.models import Species
+        from django.db.models import Sum, Count, Q
+        from django.db.models.functions import ExtractYear
+        import json
+        
+        # Get year filter from request (optional)
+        year_filter = request.GET.get('year')
+        
+        # ========== 1. TOP 5 SPECIES COMPOSITION ==========
+        # ✅ FIX: Get top species from both FK and name fields
+        top_species_fk = CensusObservation.objects.exclude(species__isnull=True).values(
+            'species__name', 
+            'species__scientific_name',
+            'species__iucn_status'
+        ).annotate(
+            total_count=Sum('count')
+        ).order_by('-total_count')[:10]
+        
+        top_species_name = CensusObservation.objects.filter(species__isnull=True).values(
+            'species_name'
+        ).annotate(
+            total_count=Sum('count')
+        ).order_by('-total_count')[:10]
+        
+        # Merge results
+        species_counts = {}
+        for item in top_species_fk:
+            name = item.get('species__name')
+            if name:
+                if name not in species_counts:
+                    species_counts[name] = {
+                        'species__name': name,
+                        'species__scientific_name': item.get('species__scientific_name', ''),
+                        'species__iucn_status': item.get('species__iucn_status', 'LC'),
+                        'total_count': 0
+                    }
+                species_counts[name]['total_count'] += item['total_count']
+        
+        for item in top_species_name:
+            name = item.get('species_name')
+            if name:
+                if name not in species_counts:
+                    species_counts[name] = {
+                        'species__name': name,
+                        'species__scientific_name': '',
+                        'species__iucn_status': 'LC',
+                        'total_count': 0
+                    }
+                species_counts[name]['total_count'] += item['total_count']
+        
+        # Sort and take top 5
+        top_5_species = sorted(
+            species_counts.values(),
+            key=lambda x: x['total_count'],
+            reverse=True
+        )[:5]
+        
+        # ========== 2. YEAR-OVER-YEAR TRENDS (2020-2022) ==========
+        # Get observations grouped by year
+        yearly_data_raw = CensusObservation.objects.annotate(
         year=ExtractYear('census__census_date')
-    ).values('year').annotate(
+        ).values('year').annotate(
         total_birds=Sum('count'),
         census_count=Count('census', distinct=True)
-    ).order_by('year')
-    
-    # Calculate averages and species count (handling both species FK and species_name)
-    yearly_data = []
-    for year_item in yearly_data_raw:
-        year = year_item['year']
+        ).order_by('year')
+        
+        # Calculate averages and species count (handling both species FK and species_name)
+        yearly_data = []
+        for year_item in yearly_data_raw:
+            year = year_item['year']
         # Get observations for this year
         year_observations = CensusObservation.objects.filter(
             census__census_date__year=year
@@ -1413,131 +1707,207 @@ def annual_trends_report_view(request):
             'census_count': year_item['census_count'],
             'avg_birds_per_census': avg_birds
         })
-    
-    # ========== 3. TOP 3 SPECIES ABUNDANCE BY YEAR ==========
-    # First, get the overall top 3 species
-    top_3_overall = CensusObservation.objects.values(
-        'species__name'
-    ).annotate(
-        total=Sum('count')
-    ).order_by('-total')[:3]
-    
-    top_3_species_names = [item['species__name'] for item in top_3_overall if item['species__name']]
-    
-    # Get yearly counts for these top 3 species
-    top_3_by_year = {}
-    for species_name in top_3_species_names:
-        yearly_counts = CensusObservation.objects.filter(
-            species__name=species_name
-        ).annotate(
-            year=ExtractYear('census__census_date')
-        ).values('year').annotate(
-            count=Sum('count')
-        ).order_by('year')
         
-        top_3_by_year[species_name] = {
-            item['year']: item['count'] for item in yearly_counts
-        }
-    
-    # ========== 4. SPECIES DIVERSITY TRENDS ==========
-    diversity_by_year = CensusObservation.objects.annotate(
+        # ========== 3. TOP 3 SPECIES ABUNDANCE BY YEAR ==========
+        # ✅ FIX: Get top 3 species overall - handle both FK and name
+        top_3_fk = CensusObservation.objects.exclude(species__isnull=True).values(
+        'species__name'
+        ).annotate(
+        total=Sum('count')
+        ).order_by('-total')[:5]
+        
+        top_3_name = CensusObservation.objects.filter(species__isnull=True).values(
+        'species_name'
+        ).annotate(
+        total=Sum('count')
+        ).order_by('-total')[:5]
+        
+        # Merge results
+        top_species_dict = {}
+        for item in top_3_fk:
+            name = item.get('species__name')
+        if name:
+            top_species_dict[name] = top_species_dict.get(name, 0) + item['total']
+        
+        for item in top_3_name:
+            name = item.get('species_name')
+        if name:
+            top_species_dict[name] = top_species_dict.get(name, 0) + item['total']
+        
+        # Sort and get top 3
+        top_3_species_names = sorted(
+        top_species_dict.items(),
+        key=lambda x: x[1],
+        reverse=True
+        )[:3]
+        top_3_species_names = [name for name, _ in top_3_species_names]
+        
+        # Get yearly counts for these top 3 species
+        top_3_by_year = {}
+        for species_name in top_3_species_names:
+            # ✅ FIX: Query by both FK and name
+            yearly_counts = CensusObservation.objects.filter(
+                Q(species__name=species_name) | Q(species_name=species_name)
+            ).annotate(
+                year=ExtractYear('census__census_date')
+            ).values('year').annotate(
+                count=Sum('count')
+            ).order_by('year')
+            
+            top_3_by_year[species_name] = {
+                item['year']: item['count'] for item in yearly_counts
+            }
+        
+        # ========== 4. SPECIES DIVERSITY TRENDS ==========
+        # ✅ FIX: Calculate diversity by year - handle both FK and name
+        yearly_diversity_raw = CensusObservation.objects.annotate(
         year=ExtractYear('census__census_date')
-    ).values('year').annotate(
-        unique_species=Count('species', distinct=True)
-    ).order_by('year')
-    
-    # ========== 5. ENDANGERED & THREATENED SPECIES ==========
-    endangered_species = CensusObservation.objects.filter(
+        ).values('year').order_by('year').distinct()
+        
+        diversity_by_year = {}
+        for year_item in yearly_diversity_raw:
+            year = year_item['year']
+            year_obs = CensusObservation.objects.filter(census__census_date__year=year)
+            species_with_fk = year_obs.exclude(species__isnull=True).values('species').distinct().count()
+            species_without_fk = year_obs.filter(species__isnull=True).values('species_name').distinct().count()
+            diversity_by_year[year] = species_with_fk + species_without_fk
+        
+        # ========== 5. ENDANGERED & THREATENED SPECIES ==========
+        # ✅ FIX: Get endangered species from both FK and name (though name-only won't have IUCN status)
+        endangered_species_fk = CensusObservation.objects.filter(
         species__iucn_status__in=['CR', 'EN', 'VU']
-    ).values(
+        ).values(
         'species__name',
         'species__iucn_status'
-    ).annotate(
+        ).annotate(
         total_count=Sum('count')
-    ).order_by('-total_count')
-    
-    # ========== 6. MIGRATORY SPECIES (If field exists) ==========
-    # For now, we'll identify potential migratory species by seasonal patterns
-    # This can be enhanced when migratory field is added to Species model
-    
-    # ========== 7. NEW SPECIES RECORDED PER YEAR ==========
-    # Track when species were first observed
-    all_species_observations = CensusObservation.objects.values(
-        'species__name'
-    ).annotate(
-        first_year=ExtractYear('census__census_date')
-    ).order_by('first_year')
-    
-    # Group by year to see new species per year
-    new_species_by_year = {}
-    for obs in all_species_observations:
-        year = obs['first_year']
-        if year and obs['species__name']:
-            if year not in new_species_by_year:
-                new_species_by_year[year] = []
-            if obs['species__name'] not in [s for year_list in new_species_by_year.values() for s in year_list]:
-                new_species_by_year[year].append(obs['species__name'])
-    
-    # ========== PREPARE DATA FOR CHARTS ==========
-    
-    # Get all unique years for consistent x-axis
-    all_years = sorted(list(set([item['year'] for item in yearly_data if item['year']])))
-    
-    # Top 3 abundance data formatted for Chart.js
-    top_3_chart_data = []
-    colors = ['#FF6384', '#36A2EB', '#FFCE56']
-    for idx, species_name in enumerate(top_3_species_names):
-        species_data = []
-        for year in all_years:
-            count = top_3_by_year.get(species_name, {}).get(year, 0)
-            species_data.append(count)
+        ).order_by('-total_count')
         
-        top_3_chart_data.append({
-            'label': species_name,
-            'data': species_data,
-            'color': colors[idx % len(colors)]
+        # Convert to list format for consistency
+        endangered_species = []
+        for item in endangered_species_fk:
+            endangered_species.append({
+            'species__name': item.get('species__name', 'Unknown'),
+            'species__iucn_status': item.get('species__iucn_status', 'LC'),
+            'total_count': item.get('total_count', 0)
         })
+        
+        # ========== 6. MIGRATORY SPECIES (If field exists) ==========
+        # For now, we'll identify potential migratory species by seasonal patterns
+        # This can be enhanced when migratory field is added to Species model
+        
+        # ========== 7. NEW SPECIES RECORDED PER YEAR ==========
+        # ✅ FIX: Track when species were first observed - handle both FK and name
+        all_species_observations_fk = CensusObservation.objects.exclude(species__isnull=True).values(
+        'species__name'
+        ).annotate(
+        first_year=ExtractYear('census__census_date')
+        ).order_by('first_year')
+        
+        all_species_observations_name = CensusObservation.objects.filter(species__isnull=True).values(
+        'species_name'
+        ).annotate(
+        first_year=ExtractYear('census__census_date')
+        ).order_by('first_year')
+        
+        # Combine results
+        all_species_observations = list(all_species_observations_fk) + [
+            {'species__name': item.get('species_name'), 'first_year': item.get('first_year')}
+            for item in all_species_observations_name
+        ]
+        
+        # Group by year to see new species per year
+        new_species_by_year = {}
+        for obs in all_species_observations:
+            year = obs['first_year']
+            if year and obs['species__name']:
+                if year not in new_species_by_year:
+                    new_species_by_year[year] = []
+                if obs['species__name'] not in [s for year_list in new_species_by_year.values() for s in year_list]:
+                    new_species_by_year[year].append(obs['species__name'])
+        
+        # ========== PREPARE DATA FOR CHARTS ==========
+        
+        # Get all unique years for consistent x-axis
+        all_years = sorted(list(set([item['year'] for item in yearly_data if item['year']])))
+        
+        # Top 3 abundance data formatted for Chart.js
+        top_3_chart_data = []
+        colors = ['#FF6384', '#36A2EB', '#FFCE56']
+        for idx, species_name in enumerate(top_3_species_names):
+            species_data = []
+            for year in all_years:
+                count = top_3_by_year.get(species_name, {}).get(year, 0)
+                species_data.append(count)
+            
+            top_3_chart_data.append({
+                'label': species_name,
+                'data': species_data,
+                'color': colors[idx % len(colors)]
+            })
+        
+        # ========== SUMMARY STATISTICS ==========
+        total_birds_all_time = CensusObservation.objects.aggregate(total=Sum('count'))['total'] or 0
+        # Count distinct species - handle both species FK and species_name fallback
+        species_with_fk_all = CensusObservation.objects.exclude(species__isnull=True).values('species').distinct().count()
+        species_without_fk_all = CensusObservation.objects.filter(species__isnull=True).values('species_name').distinct().count()
+        total_species = species_with_fk_all + species_without_fk_all
+        total_census_records = Census.objects.count()
+        
+        # Latest year statistics
+        latest_year = max(all_years) if all_years else None
+        latest_year_data = None
+        if latest_year:
+            latest_year_obs = CensusObservation.objects.filter(
+                census__census_date__year=latest_year
+            )
+            latest_year_species_fk = latest_year_obs.exclude(species__isnull=True).values('species').distinct().count()
+            latest_year_species_name = latest_year_obs.filter(species__isnull=True).values('species_name').distinct().count()
+            latest_year_data = latest_year_obs.aggregate(
+                total_birds=Sum('count')
+            )
+            latest_year_data['species_count'] = latest_year_species_fk + latest_year_species_name
+        
+        context = {
+            'page_title': 'Annual Trends & Report Charts',
+            'top_5_species': top_5_species,
+            'yearly_data': yearly_data,
+            'diversity_by_year': diversity_by_year,
+            'endangered_species': endangered_species,
+            'new_species_by_year': new_species_by_year,
+            'all_years': all_years,
+            'top_3_chart_data': top_3_chart_data,
+            'top_3_species_names': top_3_species_names,
+            'total_birds_all_time': total_birds_all_time,
+            'total_species': total_species,
+            'total_census_records': total_census_records,
+            'latest_year': latest_year,
+            'latest_year_data': latest_year_data,
+        }
+        
+        return render(request, 'analytics_new/annual_trends_report.html', context)
     
-    # ========== SUMMARY STATISTICS ==========
-    total_birds_all_time = CensusObservation.objects.aggregate(total=Sum('count'))['total'] or 0
-    # Count distinct species - handle both species FK and species_name fallback
-    species_with_fk_all = CensusObservation.objects.exclude(species__isnull=True).values('species').distinct().count()
-    species_without_fk_all = CensusObservation.objects.filter(species__isnull=True).values('species_name').distinct().count()
-    total_species = species_with_fk_all + species_without_fk_all
-    total_census_records = Census.objects.count()
-    
-    # Latest year statistics
-    latest_year = max(all_years) if all_years else None
-    latest_year_data = None
-    if latest_year:
-        latest_year_obs = CensusObservation.objects.filter(
-            census__census_date__year=latest_year
-        )
-        latest_year_species_fk = latest_year_obs.exclude(species__isnull=True).values('species').distinct().count()
-        latest_year_species_name = latest_year_obs.filter(species__isnull=True).values('species_name').distinct().count()
-        latest_year_data = latest_year_obs.aggregate(
-            total_birds=Sum('count')
-        )
-        latest_year_data['species_count'] = latest_year_species_fk + latest_year_species_name
-    
-    context = {
-        'page_title': 'Annual Trends & Report Charts',
-        'top_5_species': top_5_species,
-        'yearly_data': yearly_data,
-        'diversity_by_year': diversity_by_year,
-        'endangered_species': endangered_species,
-        'new_species_by_year': new_species_by_year,
-        'all_years': all_years,
-        'top_3_chart_data': top_3_chart_data,
-        'top_3_species_names': top_3_species_names,
-        'total_birds_all_time': total_birds_all_time,
-        'total_species': total_species,
-        'total_census_records': total_census_records,
-        'latest_year': latest_year,
-        'latest_year_data': latest_year_data,
-    }
-    
-    return render(request, 'analytics_new/annual_trends_report.html', context)
+    except Exception as e:
+        import traceback
+        error_details = traceback.format_exc()
+        print(f"Annual Trends Report Error: {error_details}")
+        messages.error(request, f"Error generating annual trends report: {str(e)}")
+        return render(request, 'analytics_new/annual_trends_report.html', {
+            'page_title': 'Annual Trends & Report Charts',
+            'top_5_species': [],
+            'yearly_data': [],
+            'diversity_by_year': {},
+            'endangered_species': [],
+            'new_species_by_year': {},
+            'all_years': [],
+            'top_3_chart_data': [],
+            'top_3_species_names': [],
+            'total_birds_all_time': 0,
+            'total_species': 0,
+            'total_census_records': 0,
+            'latest_year': None,
+            'latest_year_data': None,
+        })
 
 
 @login_required
@@ -1665,12 +2035,26 @@ def generate_docx_report(request):
         census = get_object_or_404(Census, id=census_id)
         site = census.month.year.site
         
-        # Build site data
+        # Build site data - auto-fill from selected site
+        # Site model stores coordinates as CharField "lat, lon" format
+        coordinates_str = ''
+        if site.coordinates:
+            # Use the coordinates field directly (already in "lat, lon" format)
+            coordinates_str = site.coordinates.strip()
+        elif hasattr(site, 'parse_coordinates'):
+            # Fallback: parse if needed
+            try:
+                lat, lon = site.parse_coordinates()
+                if lat is not None and lon is not None:
+                    coordinates_str = f"{lat}, {lon}"
+            except:
+                pass
+        
         site_data = {
             'site_name': site.name or '',
             'province': getattr(site, 'province', '') or '',
             'nearest_town': getattr(site, 'nearest_town', '') or '',
-            'coordinates': f"{site.latitude}, {site.longitude}" if hasattr(site, 'latitude') and site.latitude is not None else '',
+            'coordinates': coordinates_str,  # Auto-filled from site.coordinates
             'altitude': str(getattr(site, 'altitude', '')) if getattr(site, 'altitude', None) else '',
             'area': str(getattr(site, 'area_hectares', '')) if getattr(site, 'area_hectares', None) else '',
             'site_code': getattr(site, 'site_code', '') or '',
@@ -1678,51 +2062,109 @@ def generate_docx_report(request):
             'time_ended': '',  # Can be left blank or calculated
         }
         
-        # Allow override from POST data
+        # Allow override from POST data for site fields
         for key in site_data.keys():
             if key in request.POST:
                 site_data[key] = request.POST.get(key)
         
+        # ✅ FIX: Allow override of totals from POST (in case user edited them)
+        if 'total_species' in request.POST:
+            try:
+                site_data['total_species'] = int(request.POST.get('total_species'))
+            except (ValueError, TypeError):
+                pass  # Use calculated value below
+        
+        if 'total_birds' in request.POST:
+            try:
+                site_data['total_birds'] = int(request.POST.get('total_birds'))
+            except (ValueError, TypeError):
+                pass  # Use calculated value below
+        
         # Get bird counts
         observations = CensusObservation.objects.filter(census=census).select_related('species')
-        bird_counts = []
+        bird_counts_by_key = {}
         total_birds_count = 0
         species_set = set()
         
         for obs in observations:
             species_name = obs.species.name if obs.species else obs.species_name
             scientific_name = obs.species.scientific_name if obs.species and obs.species.scientific_name else ''
+            family = getattr(obs, 'family', '') or ''  # Get family from observation if available
             
-            # Allow override from POST data
+            # ✅ FIX: Allow override from POST data - use exact field key format
             count_key = f'bird_count_{obs.id}'
             try:
-                count = int(request.POST.get(count_key, obs.count))
-            except (ValueError, TypeError):
+                # Try to get edited value from POST, fallback to database value
+                post_count = request.POST.get(count_key)
+                if post_count is not None and post_count != '':
+                    count = int(post_count)
+                    print(f"DEBUG: Using edited count for {species_name}: {count} (was {obs.count})")
+                else:
+                    count = obs.count
+            except (ValueError, TypeError) as e:
+                print(f"WARNING: Invalid count value for {species_name}: {request.POST.get(count_key)} - using database value {obs.count}")
                 count = obs.count
             
             total_birds_count += count
             if species_name:
                 species_set.add(species_name)
             
-            bird_counts.append({
-                'species_name': species_name,
-                'scientific_name': scientific_name,
-                'count': count,
-            })
+            # IMPORTANT: Aggregate by species label to avoid duplicate rows filling wrong cells
+            # (UI can show duplicates; DOCX template generally expects one row per species)
+            key = (species_name or "").strip().lower()
+            if not key:
+                continue
+
+            if key not in bird_counts_by_key:
+                bird_counts_by_key[key] = {
+                    'species_name': species_name,
+                    'scientific_name': scientific_name,
+                    'count': 0,
+                    'family': family,  # Include family for family-aware search
+                }
+            else:
+                # Prefer keeping first non-empty metadata
+                if not bird_counts_by_key[key].get("scientific_name") and scientific_name:
+                    bird_counts_by_key[key]["scientific_name"] = scientific_name
+                if not bird_counts_by_key[key].get("family") and family:
+                    bird_counts_by_key[key]["family"] = family
+
+            bird_counts_by_key[key]["count"] += count
+
+        bird_counts = list(bird_counts_by_key.values())
         
-        # Calculate totals
-        total_species_count = len(species_set)
+        # Calculate totals (use POST values if provided, otherwise calculate)
+        if 'total_species' not in site_data or site_data.get('total_species') is None:
+            total_species_count = len(species_set)
+            site_data['total_species'] = total_species_count
+        else:
+            total_species_count = site_data['total_species']
         
-        # Add totals to site_data
-        site_data['total_species'] = total_species_count
-        site_data['total_birds'] = total_birds_count
+        if 'total_birds' not in site_data or site_data.get('total_birds') is None:
+            site_data['total_birds'] = total_birds_count
+        else:
+            total_birds_count = site_data['total_birds']
         
-        # Generate DOCX
-        handler = DocxTemplateHandler()
-        docx_bytes = handler.generate_filled_docx(site_data, bird_counts)
+        print(f"DEBUG: DOCX Generation - Total Species: {site_data['total_species']}, Total Birds: {site_data['total_birds']}")
         
-        # Create response
-        filename = f"Asian_Waterfowl_Census_{site.name}_{census.census_date.strftime('%Y%m%d')}.docx"
+        # Generate DOCX (template-based, with safe fallback if template is missing)
+        try:
+            handler = DocxTemplateHandler()
+            docx_bytes = handler.generate_filled_docx(site_data, bird_counts)
+        except FileNotFoundError:
+            docx_bytes = DocxTemplateHandler.generate_basic_docx(site_data, bird_counts)
+            messages.warning(
+                request,
+                "Official DOCX template is missing; generated a simplified DOCX instead. "
+                "To use the full form layout, add 'ASIAN-WATERFOWL-CENSUS-FORM-NEW.docx' to the project root.",
+            )
+        
+        # Create response: safe filename for download (no path chars, no empty parts)
+        import re
+        site_part = (site.name or "Site").strip()
+        site_part = re.sub(r'[<>:"/\\|?*]', "_", site_part)[:80] or "Site"
+        date_part = census.census_date.strftime("%Y%m%d") if census.census_date else "nodate"
+        filename = f"Asian_Waterfowl_Census_{site_part}_{date_part}.docx"
         response = HttpResponse(docx_bytes, content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         
@@ -1757,8 +2199,11 @@ def generate_docx_report(request):
         return response
         
     except FileNotFoundError as e:
-        messages.error(request, f"Template file not found. Please ensure ASIAN-WATERFOWL-CENSUS-FORM-NEW.docx is in the project root.")
-        return redirect('analytics_new:docx_template_mapper')
+        messages.error(
+            request,
+            "Template file not found. Please ensure ASIAN-WATERFOWL-CENSUS-FORM-NEW.docx is in the project root.",
+        )
+        return redirect("analytics_new:docx_template_mapper")
     except Exception as e:
         import traceback
         error_details = traceback.format_exc()

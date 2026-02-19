@@ -6,6 +6,26 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/mobile-analytics.css' %}?v=1.1">
 <style>
+/* Print styles */
+@media print {
+    .sidebar, .navbar, .analytics-nav-container, .btn, .card-header .btn-group {
+        display: none !important;
+    }
+    .container-fluid {
+        max-width: 100% !important;
+        padding: 0 !important;
+    }
+    .card {
+        border: none !important;
+        box-shadow: none !important;
+    }
+}
+
+/* Modal backdrop blur effect */
+.modal-backdrop {
+    backdrop-filter: blur(5px);
+    background-color: rgba(0, 0, 0, 0.5) !important;
+}
 /* Force mobile button layout - separate stacked buttons */
 @media (max-width: 768px) {
   /* Stack navigation buttons vertically */
@@ -86,59 +106,161 @@
                 <i class="fas fa-paw text-primary me-2"></i>
                 Species Analytics
             </h2>
-            <p class="text-muted">Population data and trends for target bird species</p>
+            <p class="text-muted">Filter species by date range, site, or species to analyze accurate population data.</p>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white border-bottom">
+            <h5 class="mb-0"><i class="fas fa-filter me-2"></i>Filters</h5>
+        </div>
+        <div class="card-body">
+            <form method="get" class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">Start Date</label>
+                    <input type="date" name="start_date" class="form-control" value="{{ filters.start_date }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">End Date</label>
+                    <input type="date" name="end_date" class="form-control" value="{{ filters.end_date }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">Site</label>
+                    <select name="site" class="form-select">
+                        <option value="">All Sites</option>
+                        {% for site in site_choices %}
+                        <option value="{{ site.id }}" {% if filters.site == site.id|stringformat:"s" %}selected{% endif %}>
+                            {{ site.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">Species</label>
+                    <select name="species" class="form-select">
+                        <option value="">All Species</option>
+                        {% for species in species_choices %}
+                        <option value="{{ species.id }}" {% if filters.species == species.id|stringformat:"s" %}selected{% endif %}>
+                            {{ species.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">Family</label>
+                    <select name="family" class="form-select">
+                        <option value="">All Families</option>
+                        {% for family in family_choices %}
+                        <option value="{{ family.id }}" {% if filters.family == family.id|stringformat:"s" %}selected{% endif %}>
+                            {{ family.display_name|default:family.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 d-flex flex-column flex-md-row gap-2 mt-2">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-search me-2"></i>Apply Filters
+                    </button>
+                    <a href="{% url 'analytics_new:species_analytics' %}" class="btn btn-outline-secondary">
+                        <i class="fas fa-undo me-2"></i>Reset Filters
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Summary -->
+    <div class="row mb-4">
+        <div class="col-md-6 mb-3">
+            <div class="card border-0 shadow-sm bg-primary text-white">
+                <div class="card-body">
+                    <small class="opacity-75">Total Birds (Filtered)</small>
+                    <h2 class="mb-0 mt-2">{{ summary.total_birds|default:"0" }}</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <div class="card border-0 shadow-sm bg-success text-white">
+                <div class="card-body">
+                    <small class="opacity-75">Species In View</small>
+                    <h2 class="mb-0 mt-2">{{ summary.total_species|default:"0" }}</h2>
+                </div>
+            </div>
         </div>
     </div>
 
     <!-- Species Analytics Table -->
     <div class="card border-0 shadow-sm mb-4">
-        <div class="card-header bg-white border-bottom">
+        <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center">
             <h5 class="mb-0"><i class="fas fa-paw me-2"></i>Species Analytics</h5>
+            {% if species_stats %}
+            <div class="btn-group">
+                <button type="button" class="btn btn-sm btn-outline-primary" onclick="window.print()">
+                    <i class="fas fa-print me-1"></i>Print
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="exportToPDF()">
+                    <i class="fas fa-file-pdf me-1"></i>Export PDF
+                </button>
+            </div>
+            {% endif %}
         </div>
         <div class="card-body p-0">
-            {% if species_with_trends %}
+            {% if species_stats %}
             <div class="table-responsive analytics-table-mobile">
                 <table class="table table-hover mb-0">
                     <thead class="table-light">
                         <tr>
                             <th>Species Name</th>
+                            <th>Family</th>
                             <th>Scientific Name</th>
                             <th class="text-center">IUCN Status</th>
                             <th class="text-end">Total Count</th>
                             <th class="text-end">Sites Present</th>
                             <th class="text-end">Avg Count</th>
+                            <th class="text-end">Last Seen</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {% for item in species_with_trends %}
-                        <tr>
+                        {% for species in species_stats %}
+                        <tr class="species-row" style="cursor: pointer;" onclick="showSpeciesGraph('{{ species.display_name }}', {{ species.total_count }}, {{ species.sites_present }}, '{{ species.family_name }}')">
                             <td class="species-name-cell">
-                                <strong>{{ item.analytics.species.name|default:"Unknown Species" }}</strong>
+                                <strong>{{ species.display_name }}</strong>
+                            </td>
+                            <td class="text-muted">
+                                {{ species.family_name }}
                             </td>
                             <td class="fst-italic text-muted">
-                                {{ item.analytics.species.scientific_name|default:"-" }}
+                                {{ species.scientific_name|default:"-" }}
                             </td>
                             <td class="text-center">
-                                {% if item.analytics.species.iucn_status == 'CR' %}
+                                {% if species.iucn_status == 'CR' %}
                                 <span class="badge bg-danger">Critically Endangered</span>
-                                {% elif item.analytics.species.iucn_status == 'EN' %}
-                                <span class="badge bg-info">Endangered</span>
-                                {% elif item.analytics.species.iucn_status == 'VU' %}
+                                {% elif species.iucn_status == 'EN' %}
+                                <span class="badge bg-warning text-dark">Endangered</span>
+                                {% elif species.iucn_status == 'VU' %}
                                 <span class="badge bg-info">Vulnerable</span>
-                                {% elif item.analytics.species.iucn_status == 'NT' %}
+                                {% elif species.iucn_status == 'NT' %}
                                 <span class="badge bg-primary">Near Threatened</span>
                                 {% else %}
                                 <span class="badge bg-success">Least Concern</span>
                                 {% endif %}
                             </td>
                             <td class="text-end">
-                                <h5 class="mb-0 text-primary">{{ item.analytics.total_count|default:"0" }}</h5>
+                                <h5 class="mb-0 text-primary">{{ species.total_count|default:"0" }}</h5>
                             </td>
                             <td class="text-end text-muted">
-                                {{ item.analytics.sites_with_presence|default:"0" }}
+                                {{ species.sites_present|default:"0" }}
                             </td>
                             <td class="text-end text-muted">
-                                {{ item.analytics.total_count|floatformat:1|default:"0" }}
+                                {{ species.average_count|default:"0"|floatformat:1 }}
+                            </td>
+                            <td class="text-end text-muted">
+                                {% if species.last_seen %}
+                                {{ species.last_seen|date:"M d, Y" }}
+                                {% else %}
+                                <span class="text-muted">-</span>
+                                {% endif %}
                             </td>
                         </tr>
                         {% endfor %}
@@ -149,7 +271,7 @@
             <div class="text-center py-5">
                 <i class="fas fa-paw fa-3x text-muted mb-3 d-block"></i>
                 <h5 class="text-muted">No species data available</h5>
-                <p class="text-muted">No target species found with observations.</p>
+                <p class="text-muted">Try adjusting your filters to broaden the results.</p>
             </div>
             {% endif %}
         </div>
@@ -170,6 +292,209 @@
         </div>
     </div>
 </div>
+
+<!-- Analytics Graph Modal -->
+<div class="modal fade" id="analyticsGraphModal" tabindex="-1" aria-labelledby="analyticsGraphModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content" style="background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border: none; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);">
+            <div class="modal-header border-0" style="background: linear-gradient(135deg, #007bff 0%, #0056b3 100%); color: white;">
+                <h5 class="modal-title" id="analyticsGraphModalLabel">
+                    <i class="fas fa-chart-bar me-2"></i><span id="modalSpeciesName">Species Analytics</span>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="row mb-3">
+                    <div class="col-md-4">
+                        <div class="card bg-primary text-white">
+                            <div class="card-body text-center">
+                                <small class="opacity-75">Total Birds</small>
+                                <h3 class="mb-0" id="modalTotalBirds">0</h3>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card bg-success text-white">
+                            <div class="card-body text-center">
+                                <small class="opacity-75">Sites Present</small>
+                                <h3 class="mb-0" id="modalSitesPresent">0</h3>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card bg-info text-white">
+                            <div class="card-body text-center">
+                                <small class="opacity-75">Family</small>
+                                <h5 class="mb-0" id="modalFamily">-</h5>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="chart-container" style="position: relative; height: 300px;">
+                    <canvas id="speciesChartCanvas"></canvas>
+                </div>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-primary" onclick="printModalGraph()">
+                    <i class="fas fa-print me-1"></i>Print Graph
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+let speciesChart = null;
+
+function showSpeciesGraph(speciesName, totalBirds, sitesPresent, familyName) {
+    document.getElementById('modalSpeciesName').textContent = speciesName;
+    document.getElementById('modalTotalBirds').textContent = totalBirds.toLocaleString();
+    document.getElementById('modalSitesPresent').textContent = sitesPresent;
+    document.getElementById('modalFamily').textContent = familyName;
+    
+    // Destroy existing chart if any
+    if (speciesChart) {
+        speciesChart.destroy();
+    }
+    
+    // Create new chart
+    const ctx = document.getElementById('speciesChartCanvas').getContext('2d');
+    const percentage = (totalBirds / {{ summary.total_birds|default:1 }}) * 100;
+    
+    speciesChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: [speciesName],
+            datasets: [{
+                label: 'Bird Count',
+                data: [totalBirds],
+                backgroundColor: 'rgba(0, 123, 255, 0.8)',
+                borderColor: 'rgba(0, 123, 255, 1)',
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return 'Count: ' + context.parsed.y.toLocaleString() + ' (' + percentage.toFixed(1) + '%)';
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: function(value) {
+                            return value.toLocaleString();
+                        }
+                    }
+                }
+            }
+        }
+    });
+    
+    // Show modal
+    const modal = new bootstrap.Modal(document.getElementById('analyticsGraphModal'));
+    modal.show();
+}
+
+function printModalGraph() {
+    window.print();
+}
+
+function exportToPDF() {
+    // Create a new window with printable content
+    const printWindow = window.open('', '_blank');
+    const printContent = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Species Analytics Report</title>
+            <style>
+                body { font-family: Arial, sans-serif; padding: 20px; }
+                h1 { color: #007bff; }
+                table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+                th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+                th { background-color: #007bff; color: white; }
+                .summary { margin: 20px 0; }
+                .summary-card { display: inline-block; padding: 15px; margin: 10px; background: #f0f0f0; border-radius: 5px; }
+            </style>
+        </head>
+        <body>
+            <h1>Species Analytics Report</h1>
+            <div class="summary">
+                <div class="summary-card">
+                    <strong>Total Birds:</strong> {{ summary.total_birds|default:"0" }}
+                </div>
+                <div class="summary-card">
+                    <strong>Species Count:</strong> {{ summary.total_species|default:"0" }}
+                </div>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Species Name</th>
+                        <th>Family</th>
+                        <th>Scientific Name</th>
+                        <th>Total Count</th>
+                        <th>Sites Present</th>
+                        <th>Avg Count</th>
+                        <th>Last Seen</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for species in species_stats %}
+                    <tr>
+                        <td>{{ species.display_name }}</td>
+                        <td>{{ species.family_name }}</td>
+                        <td>{{ species.scientific_name|default:"-" }}</td>
+                        <td>{{ species.total_count|default:"0" }}</td>
+                        <td>{{ species.sites_present|default:"0" }}</td>
+                        <td>{{ species.average_count|default:"0" }}</td>
+                        <td>{% if species.last_seen %}{{ species.last_seen|date:"M d, Y" }}{% else %}-{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <p style="margin-top: 20px; color: #666; font-size: 12px;">
+                Generated on: ${new Date().toLocaleString()}
+            </p>
+        </body>
+        </html>
+    `;
+    printWindow.document.write(printContent);
+    printWindow.document.close();
+    setTimeout(() => {
+        printWindow.print();
+    }, 250);
+}
+
+// Add hover effect to rows
+document.addEventListener('DOMContentLoaded', function() {
+    const rows = document.querySelectorAll('.species-row');
+    rows.forEach(row => {
+        row.addEventListener('mouseenter', function() {
+            this.style.backgroundColor = '#f8f9fa';
+        });
+        row.addEventListener('mouseleave', function() {
+            this.style.backgroundColor = '';
+        });
+    });
+});
+</script>
 {% endblock %}
 
 
