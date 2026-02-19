@@ -31,14 +31,24 @@ from apps.common.views.simple_qr import SimpleQRCodeView, ServerStatusView
 
 # @ratelimit(key='ip', rate='5/m', method='POST', block=True)  # Temporarily disabled
 def custom_login_redirect(request):
-    """Custom login view that redirects based on user role with rate limiting"""
+    """Custom login view that redirects to Analytics Dashboard (system home)"""
     if request.user.is_authenticated:
-        if request.user.role == "SUPERADMIN":
-            return redirect("admin_system:admin_dashboard")
-        else:
-            # Redirect ADMIN and FIELD_WORKER to fauna dashboard (main system)
-            return redirect("fauna:species_list")
+        # Analytics Dashboard is the system homepage for all authenticated users
+        return redirect("analytics_new:dashboard")
     return auth_views.LoginView.as_view(template_name="registration/login.html")(request)
+
+
+def home_redirect(request):
+    """
+    Dedicated home endpoint for breadcrumbs/navigation.
+
+    Requirements:
+    - Logged-in users should land on the analytics dashboard.
+    - Anonymous users should go to the main login page.
+    """
+    if request.user.is_authenticated:
+        return redirect("analytics_new:dashboard")
+    return redirect("main_login")
 
 
 urlpatterns = [
@@ -46,8 +56,8 @@ urlpatterns = [
     path("", custom_login_redirect, name="main_login"),
     # QR code solution - optional access
     path("qr/", SimpleQRCodeView.as_view(), name="simple_qr"),
-    # Add home pattern for backward compatibility
-    path("home/", SimpleQRCodeView.as_view(), name="home"),
+    # Home breadcrumb should land on analytics dashboard
+    path("home/", home_redirect, name="home"),
     # Server status endpoint
     path("status/", ServerStatusView.as_view(), name="server_status"),
     # Admin and authentication
@@ -59,6 +69,7 @@ urlpatterns = [
     path("fauna/", include("apps.fauna.urls", namespace="fauna")),
     path("admin-system/", include("apps.admin_system.urls", namespace="admin_system")),
     path("locations/", include("apps.locations.urls", namespace="locations")),
+    # Analytics URLs
     path("analytics/", include("apps.analytics_new.urls", namespace="analytics_new")),
     path("image-processing/", include("apps.image_processing.urls", namespace="image_processing")),
     path("weather/", include("apps.weather.urls", namespace="weather")),
