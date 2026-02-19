@@ -991,6 +991,8 @@ function updateButtonState(button, state) {
     // Get the processing overlay and status badge
     const overlay = document.getElementById(`processing-overlay-${imageId}`);
     const statusBadge = document.getElementById(`status-badge-${imageId}`);
+    const listStatusBadge = document.getElementById(`list-status-badge-${imageId}`);
+    const listItem = document.getElementById(`image-list-item-${imageId}`);
     
     switch(state) {
         case 'processing':

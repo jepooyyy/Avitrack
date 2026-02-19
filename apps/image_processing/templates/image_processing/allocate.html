@@ -427,6 +427,13 @@
                     - {{ page_obj.paginator.count }} result{{ page_obj.paginator.count|pluralize }} ready for allocation
                 {% endif %}
             </p>
+            {% if request.GET.allocated == '1' %}
+            <div class="alert alert-success alert-dismissible fade show mt-3" role="alert">
+                <i class="fas fa-check-circle me-2"></i>
+                <strong>Success!</strong> Result has been allocated to census. It will no longer appear in this list.
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+            {% endif %}
         </div>
     </div>
 
@@ -485,6 +492,11 @@
                                         <span class="badge bg-success ms-2">
                                             <i class="fas fa-check me-1"></i>{{ result.get_review_decision_display }}
                                         </span>
+                                        {% if result.image_upload.upload_status == 'ENGAGED' %}
+                                        <span class="badge bg-info ms-2" title="This result has been allocated to census">
+                                            <i class="fas fa-check-double me-1"></i>Allocated
+                                        </span>
+                                        {% endif %}
                                     </h5>
                                     {% if result.image_upload.site_hint %}
                                         <small class="text-muted">
@@ -1216,9 +1228,7 @@ function smartAllocate() {
     const allocationContent = document.getElementById('allocation-content');
     allocationContent.innerHTML = generateSmartAllocationForm();
     
-    // Attach submit handler to clear selections when form is submitted
-    // This prevents stale selections from persisting in localStorage
-    attachAllocationSubmitHandler();
+    setTimeout(() => attachAllocationSubmitHandler(), 0);
     
     // Auto-scroll to allocation panel on mobile devices
     setTimeout(() => {
@@ -1247,7 +1257,7 @@ function generateSmartAllocationForm() {
                 <i class="${icon} me-1"></i>${title}
             </h6>
             
-            <form method="post" id="smartAllocationForm">
+            <form method="post" action="" id="smartAllocationForm">
                 <input type="hidden" name="csrfmiddlewaretoken" value="${getCookie('csrftoken')}">
                 ${selectedArray.map(id => `<input type="hidden" name="result_ids" value="${id}">`).join('')}
                 
@@ -1323,26 +1333,36 @@ function clearSelectionsAfterAllocation() {
     updateBatchControls();
 }
 
-// Handle form submission to clear selections
-function handleAllocationSubmit(event) {
-    // Clear selections immediately when form submits
-    // This prevents the "still selected" issue after allocation
-    clearSelectionsAfterAllocation();
-    
-    // Allow the form to submit normally
-    // Don't prevent default or return false
+// Validate allocation form (do NOT modify DOM - form must stay connected for submission)
+function validateAllocationForm(form) {
+    if (!form || !form.isConnected) return false;
+    const siteId = form.querySelector('select[name="site_id"]')?.value;
+    const year = form.querySelector('select[name="year"]')?.value;
+    const month = form.querySelector('select[name="month"]')?.value;
+    const observationDate = form.querySelector('input[name="observation_date"]')?.value;
+    if (!siteId || !year || !month || !observationDate) {
+        alert('Please fill in all required fields: Site, Year, Month, and Observation Date.');
+        return false;
+    }
     return true;
 }
 
-// Alternative: attach handler after form is generated to avoid form not connected issues
+// Attach submit handler. CRITICAL: Do NOT call resetAllocationPanel() or clearSelectionsAfterAllocation()
+// in onsubmit - they replace allocation-content innerHTML and REMOVE the form from DOM before
+// the browser can complete submission, causing "Form submission canceled because the form is not connected".
+// Cleanup happens on redirect (DOMContentLoaded with ?allocated=1).
 function attachAllocationSubmitHandler() {
     const form = document.getElementById('smartAllocationForm');
-    if (form && !form.hasAttribute('data-handler-attached')) {
-        form.addEventListener('submit', function(e) {
-            clearSelectionsAfterAllocation();
-        });
-        form.setAttribute('data-handler-attached', 'true');
-    }
+    if (!form || form.hasAttribute('data-handler-attached')) return;
+    if (!form.action) form.action = window.location.pathname;
+    form.onsubmit = function(e) {
+        if (!validateAllocationForm(this)) {
+            e.preventDefault();
+            return false;
+        }
+        return true; // Let form submit - no DOM changes until after redirect
+    };
+    form.setAttribute('data-handler-attached', 'true');
 }
 
 // Initialize page - load saved selections when page loads

@@ -7,6 +7,7 @@ import io
 import logging
 import os
 import gc
+import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Union
 
@@ -14,7 +15,22 @@ import cv2
 import numpy as np
 import torch
 from django.conf import settings
-from PIL import Image, ImageOps
+
+# Graceful PIL import with fallback
+try:
+    from PIL import Image, ImageOps
+    PIL_AVAILABLE = True
+except ImportError as e:
+    PIL_AVAILABLE = False
+    Image = None
+    ImageOps = None
+    import warnings
+    warnings.warn(
+        f"PIL/Pillow not available: {e}. Bird detection image preprocessing will be limited. "
+        "Please reinstall Pillow: pip install --force-reinstall Pillow",
+        ImportWarning
+    )
+
 from ultralytics import YOLO
 
 logger = logging.getLogger(__name__)
@@ -52,12 +68,12 @@ class BirdDetectionService:
         # Per-species confidence thresholds to reduce false positives
         # Higher thresholds for species prone to false positives
         self.species_confidence_thresholds = {
-            "Chinese Egret": 0.25,  # Default threshold
-            "Great Egret": 0.25,    # Default threshold
-            "Intermediate Egret": 0.25,  # Default threshold
-            "Little Egret": 0.50,   # Increased to 50% to reduce false positives
-            "Pacific Reef Heron": 0.50,  # Increased to 50% to reduce false positives
-            "Western Cattle Egret": 0.25,  # Default threshold
+            "Chinese Egret": 0.45,        # Slightly lower threshold per user request
+            "Great Egret": 0.50,          # Increased to reduce false positives
+            "Intermediate Egret": 0.50,   # Increased to reduce false positives
+            "Little Egret": 0.50,         # Increased to reduce false positives
+            "Pacific Reef Heron": 0.50,   # Increased to reduce false positives
+            "Western Cattle Egret": 0.50, # Increased to reduce false positives
         }
 
         # Performance optimization settings
@@ -112,6 +128,37 @@ class BirdDetectionService:
         if model_path and Path(model_path).exists():
             return model_path
 
+        # Priority 1: Check models/yolo directory (organized location)
+        models_yolo_dir = Path(settings.BASE_DIR) / "models" / "yolo"
+        if models_yolo_dir.exists():
+            # Check for default model first
+            default_model = models_yolo_dir / "attention_4gb_v123_augmented_maximum_speed2_best.pt"
+            if default_model.exists():
+                return str(default_model)
+            
+            # Check for other models in order of preference
+            fallback_models = [
+                models_yolo_dir / "egret_500_model_best.pt",
+                models_yolo_dir / "egret_500_model_epoch40.pt",
+                models_yolo_dir / "egret_detector_v11s_high_vram6_best.pt",
+            ]
+            for fallback_model in fallback_models:
+                if fallback_model.exists():
+                    return str(fallback_model)
+            
+            # If no specific model found, use first available .pt file
+            for model_file in models_yolo_dir.glob("*.pt"):
+                return str(model_file)
+
+        # Priority 2: Check generic models directory
+        models_dir = Path(settings.BASE_DIR) / "models"
+        if models_dir.exists():
+            for model_file in models_dir.rglob("*.pt"):
+                # Skip yolo subdirectory (already checked)
+                if "yolo" not in str(model_file):
+                    return str(model_file)
+
+        # Priority 3: Fallback to legacy locations (for backward compatibility)
         # Default to attention_4gb_v123_augmented_maximum_speed2
         default_model = Path(settings.BASE_DIR) / "attention_4gb_v123_augmented_maximum_speed2" / "weights" / "best.pt"
         if default_model.exists():
@@ -132,13 +179,7 @@ class BirdDetectionService:
         if fallback_model.exists():
             return str(fallback_model)
 
-        # Fallback to any available model in models directory
-        models_dir = Path(settings.BASE_DIR) / "models"
-        if models_dir.exists():
-            for model_file in models_dir.rglob("*.pt"):
-                return str(model_file)
-
-        raise FileNotFoundError("No YOLO model found. Please ensure a model file (.pt) is available.")
+        raise FileNotFoundError("No YOLO model found. Please ensure a model file (.pt) is available in models/yolo/ directory.")
 
     def _load_model(self):
         """Load and optimize the YOLO model"""
@@ -197,7 +238,7 @@ class BirdDetectionService:
         """Check if the service is ready for use"""
         return self.model is not None
 
-    def _preprocess_image(self, image: Image.Image) -> Tuple[np.ndarray, Dict]:
+    def _preprocess_image(self, image) -> Tuple[np.ndarray, Dict]:
         """
         Enhanced image preprocessing for better detection accuracy
 
@@ -207,11 +248,17 @@ class BirdDetectionService:
         Returns:
             Tuple of (preprocessed numpy array, scaling information)
         """
+        if not PIL_AVAILABLE or image is None:
+            raise RuntimeError("PIL not available - cannot preprocess image")
+        
         # Store original dimensions for coordinate scaling
         original_width, original_height = image.size
         
         # Resize to optimal input size while maintaining aspect ratio
-        processed_image = ImageOps.fit(image, self.image_size, Image.Resampling.LANCZOS)
+        if hasattr(Image, 'Resampling'):
+            processed_image = ImageOps.fit(image, self.image_size, Image.Resampling.LANCZOS)
+        else:
+            processed_image = ImageOps.fit(image, self.image_size)
         
         # Calculate scaling factors for coordinate transformation
         # These factors convert from processed space (640x640) back to original space
@@ -474,6 +521,18 @@ class BirdDetectionService:
         Returns:
             Detection results dictionary
         """
+        if not PIL_AVAILABLE:
+            return {
+                "success": False,
+                "error": "PIL/Pillow not available - cannot process images. Please reinstall Pillow.",
+                "detections": [],
+                "total_detections": 0,
+                "processing_time": 0.0
+            }
+        
+        processing_time = 0.0
+        start_time = time.perf_counter()
+
         try:
             # Convert bytes to PIL Image
             image = Image.open(io.BytesIO(image_data))
@@ -485,14 +544,15 @@ class BirdDetectionService:
             if self.device.startswith('cuda'):
                 torch.cuda.empty_cache()
 
-            # Run optimized inference
-            results = self.model(
-                image_array,
-                conf=self.confidence_threshold,
-                device=self.device,
-                half=self.enable_half_precision and self.device.startswith('cuda'),
-                verbose=False  # Reduce logging noise
-            )
+            # Run optimized inference without grad tracking
+            with torch.inference_mode():
+                results = self.model(
+                    image_array,
+                    conf=self.confidence_threshold,
+                    device=self.device,
+                    half=self.enable_half_precision and self.device.startswith('cuda'),
+                    verbose=False  # Reduce logging noise
+                )
 
             # Process results
             detections = []
@@ -560,7 +620,12 @@ class BirdDetectionService:
                 torch.cuda.empty_cache()
             gc.collect()
 
-            logger.info(f"Detection completed for {filename}: {len(detections)} total, {egret_detections} egrets")
+            processing_time = time.perf_counter() - start_time
+
+            logger.info(
+                f"Detection completed for {filename}: {len(detections)} total, "
+                f"{egret_detections} egrets in {processing_time:.2f}s"
+            )
 
             return {
                 "success": True,
@@ -570,11 +635,12 @@ class BirdDetectionService:
                 "primary_confidence": primary_confidence,
                 "model_used": Path(self.model_path).name,
                 "device_used": self.device,
-                "processing_time": 0,  # Could measure if needed
+                "processing_time": processing_time,
             }
 
         except Exception as e:
             logger.error(f"Detection failed for {filename}: {e}")
+            processing_time = time.perf_counter() - start_time
             # Memory cleanup on error
             if self.device.startswith('cuda'):
                 torch.cuda.empty_cache()
@@ -589,6 +655,7 @@ class BirdDetectionService:
                 "primary_confidence": 0.0,
                 "model_used": "ERROR",
                 "device_used": self.device,
+                "processing_time": processing_time,
             }
 
     def get_model_info(self) -> Dict:

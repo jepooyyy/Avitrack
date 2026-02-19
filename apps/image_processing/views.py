@@ -686,8 +686,6 @@ def review_results(request):
     """
     # Restrict review to ADMIN only (FIELD_WORKER cannot review - requires expert judgment)
     if request.user.role not in ['SUPERADMIN', 'ADMIN']:
-        from django.contrib import messages
-        from django.shortcuts import render
         messages.error(request, "Access denied. Reviewing AI results requires ADMIN privileges.")
         return render(request, '403.html', {
             'message': 'Access denied. Reviewing AI detection results requires expert judgment and ADMIN privileges.',
@@ -1016,8 +1014,6 @@ def allocate_results(request):
     """
     # Restrict allocation to ADMIN only (FIELD_WORKER cannot allocate - requires census knowledge)
     if request.user.role not in ['SUPERADMIN', 'ADMIN']:
-        from django.contrib import messages
-        from django.shortcuts import render
         messages.error(request, "Access denied. Allocating results to census requires ADMIN privileges.")
         return render(request, '403.html', {
             'message': 'Access denied. Allocating image processing results to census records requires ADMIN privileges and census knowledge.',
@@ -1039,10 +1035,13 @@ def allocate_results(request):
 
     if request.method == "POST":
         print("DEBUG: Allocation POST request received")
+        print(f"DEBUG: POST data keys: {list(request.POST.keys())}")
+        print(f"DEBUG: POST data: {dict(request.POST)}")
         
-        # Check for batch allocation
+        # Check for batch allocation (result_ids is a list)
         result_ids = request.POST.getlist("result_ids")
-        if result_ids:
+        if result_ids and len(result_ids) > 0:
+            print(f"DEBUG: Batch allocation detected - {len(result_ids)} results")
             return handle_batch_allocation(request, result_ids)
         
         # Handle single allocation
@@ -1052,7 +1051,15 @@ def allocate_results(request):
         month = request.POST.get("month")
         observation_date = request.POST.get("observation_date")
 
-        print(f"DEBUG: Allocation params - result_id: {result_id}, site_id: {site_id}, year: {year}, month: {month}, date: {observation_date}")
+        print(f"DEBUG: Single allocation params - result_id: {result_id}, site_id: {site_id}, year: {year}, month: {month}, date: {observation_date}")
+
+        # Validate required fields
+        if not all([result_id, site_id, year, month, observation_date]):
+            missing = [k for k, v in {'result_id': result_id, 'site_id': site_id, 'year': year, 'month': month, 'observation_date': observation_date}.items() if not v]
+            error_msg = f"❌ Missing required fields: {', '.join(missing)}"
+            print(f"ERROR: {error_msg}")
+            messages.error(request, error_msg)
+            return redirect("image_processing:allocate")
 
         if result_id and site_id and year and month and observation_date:
             result = get_object_or_404(ProcessingResult, id=result_id)
@@ -1098,7 +1105,8 @@ def allocate_results(request):
             from apps.locations.models import CensusObservation
             from apps.fauna.models import Species
 
-            species_counts = {}  # Track counts per species
+            # Store (species_obj, species_name) tuples to preserve Species ForeignKey
+            species_data = {}  # Format: {species_name: (species_obj, count)}
 
             # Check if all_detections exists and has data (new multi-species format)
             if result.all_detections and len(result.all_detections) > 0:
@@ -1111,26 +1119,28 @@ def allocate_results(request):
                     count = 1  # Each detection represents one bird
 
                     # Validate that the species exists in the fauna management system
+                    species_obj = None
+                    validated_species_name = None
+                    
                     try:
-                        species = None
                         species_name_upper = species_name.upper()
                         
                         # Try various matching strategies
                         if "CHINESE" in species_name_upper and "EGRET" in species_name_upper:
-                            species = Species.objects.filter(name__icontains="CHINESE").filter(name__icontains="EGRET").first()
+                            species_obj = Species.objects.filter(name__icontains="CHINESE").filter(name__icontains="EGRET").first()
                         elif "LITTLE" in species_name_upper and "EGRET" in species_name_upper:
-                            species = Species.objects.filter(name__icontains="LITTLE").filter(name__icontains="EGRET").first()
+                            species_obj = Species.objects.filter(name__icontains="LITTLE").filter(name__icontains="EGRET").first()
                         elif "GREAT" in species_name_upper and "EGRET" in species_name_upper:
-                            species = Species.objects.filter(name__icontains="GREAT").filter(name__icontains="EGRET").first()
+                            species_obj = Species.objects.filter(name__icontains="GREAT").filter(name__icontains="EGRET").first()
                         elif "INTERMEDIATE" in species_name_upper and "EGRET" in species_name_upper:
-                            species = Species.objects.filter(name__icontains="INTERMEDIATE").filter(name__icontains="EGRET").first()
+                            species_obj = Species.objects.filter(name__icontains="INTERMEDIATE").filter(name__icontains="EGRET").first()
                         elif ("CATTLE" in species_name_upper or "WESTERN" in species_name_upper) and "EGRET" in species_name_upper:
-                            species = Species.objects.filter(name__icontains="CATTLE").filter(name__icontains="EGRET").first()
+                            species_obj = Species.objects.filter(name__icontains="CATTLE").filter(name__icontains="EGRET").first()
                         elif "REEF" in species_name_upper and "EGRET" in species_name_upper:
-                            species = Species.objects.filter(name__icontains="REEF").filter(name__icontains="EGRET").first()
+                            species_obj = Species.objects.filter(name__icontains="REEF").filter(name__icontains="EGRET").first()
                         
-                        if species:
-                            validated_species_name = species.name
+                        if species_obj:
+                            validated_species_name = species_obj.name
                             print(f"DEBUG: Found species in database - {validated_species_name}")
                         else:
                             raise Species.DoesNotExist
@@ -1140,35 +1150,34 @@ def allocate_results(request):
                         try:
                             # Handle common name variations
                             species_name_lower = species_name.lower()
-                            species = None
                             
                             if "chinese egret" in species_name_lower or "swinhoe" in species_name_lower:
-                                species = Species.objects.filter(name__icontains="CHINESE").filter(name__icontains="EGRET").first()
-                                if not species:
-                                    species = Species.objects.filter(name__icontains="CHINESE").first()
+                                species_obj = Species.objects.filter(name__icontains="CHINESE").filter(name__icontains="EGRET").first()
+                                if not species_obj:
+                                    species_obj = Species.objects.filter(name__icontains="CHINESE").first()
                             elif "little egret" in species_name_lower:
-                                species = Species.objects.filter(name__icontains="LITTLE").filter(name__icontains="EGRET").first()
-                                if not species:
-                                    species = Species.objects.filter(name__icontains="GARZETTA").first()
+                                species_obj = Species.objects.filter(name__icontains="LITTLE").filter(name__icontains="EGRET").first()
+                                if not species_obj:
+                                    species_obj = Species.objects.filter(name__icontains="GARZETTA").first()
                             elif "great egret" in species_name_lower:
-                                species = Species.objects.filter(name__icontains="GREAT").filter(name__icontains="EGRET").first()
-                                if not species:
-                                    species = Species.objects.filter(name__icontains="ALBA").first()
+                                species_obj = Species.objects.filter(name__icontains="GREAT").filter(name__icontains="EGRET").first()
+                                if not species_obj:
+                                    species_obj = Species.objects.filter(name__icontains="ALBA").first()
                             elif "intermediate egret" in species_name_lower:
-                                species = Species.objects.filter(name__icontains="INTERMEDIATE").filter(name__icontains="EGRET").first()
+                                species_obj = Species.objects.filter(name__icontains="INTERMEDIATE").filter(name__icontains="EGRET").first()
                             elif "cattle egret" in species_name_lower or "western cattle" in species_name_lower:
-                                species = Species.objects.filter(name__icontains="CATTLE").filter(name__icontains="EGRET").first()
-                                if not species:
-                                    species = Species.objects.filter(name__icontains="BUBULCUS").first()
+                                species_obj = Species.objects.filter(name__icontains="CATTLE").filter(name__icontains="EGRET").first()
+                                if not species_obj:
+                                    species_obj = Species.objects.filter(name__icontains="BUBULCUS").first()
                             elif "reef egret" in species_name_lower or "pacific reef" in species_name_lower:
-                                species = Species.objects.filter(name__icontains="REEF").filter(name__icontains="EGRET").first()
-                                if not species:
-                                    species = Species.objects.filter(name__icontains="SACRA").first()
+                                species_obj = Species.objects.filter(name__icontains="REEF").filter(name__icontains="EGRET").first()
+                                if not species_obj:
+                                    species_obj = Species.objects.filter(name__icontains="SACRA").first()
                             else:
                                 raise Species.DoesNotExist
                             
-                            if species:
-                                validated_species_name = species.name
+                            if species_obj:
+                                validated_species_name = species_obj.name
                                 print(f"DEBUG: Found species via flexible matching - {validated_species_name}")
                             else:
                                 raise Species.DoesNotExist
@@ -1181,19 +1190,28 @@ def allocate_results(request):
                             return redirect("image_processing:allocate")
                     except Species.MultipleObjectsReturned:
                         # If multiple species match, use the first one
-                        species = Species.objects.filter(
+                        species_obj = Species.objects.filter(
                             models.Q(name__icontains=species_name) |
                             models.Q(scientific_name__icontains=species_name) |
                             models.Q(name__iexact=species_name) |
                             models.Q(scientific_name__iexact=species_name)
                         ).first()
-                        validated_species_name = species.name if species.name else species_name
-                        print(f"DEBUG: Multiple species found, using: {validated_species_name}")
+                        if species_obj:
+                            validated_species_name = species_obj.name
+                            print(f"DEBUG: Multiple species found, using: {validated_species_name}")
+                        else:
+                            # This shouldn't happen if MultipleObjectsReturned was raised, but handle it
+                            raise Species.DoesNotExist(f"Unexpected error: MultipleObjectsReturned but no species found for '{species_name}'")
 
-                    # Accumulate counts per species
-                    if validated_species_name not in species_counts:
-                        species_counts[validated_species_name] = 0
-                    species_counts[validated_species_name] += count
+                    # Validate species_obj is set before adding to species_data
+                    if not species_obj or not validated_species_name:
+                        raise Species.DoesNotExist(f"Species '{species_name}' could not be resolved to a valid species object")
+
+                    # Accumulate counts per species, storing both Species object and name
+                    if validated_species_name not in species_data:
+                        species_data[validated_species_name] = (species_obj, 0)
+                    species_obj, current_count = species_data[validated_species_name]
+                    species_data[validated_species_name] = (species_obj, current_count + count)
 
             else:
                 # Fallback to single-species logic for backward compatibility
@@ -1201,51 +1219,52 @@ def allocate_results(request):
 
                 # Validate the primary detected species
                 primary_species = result.detected_species if result.detected_species != "UNKNOWN" else None
+                species_obj = None
+                validated_species_name = None
 
                 if primary_species:
                     try:
                         # Try to find the species by name or scientific name with flexible matching
-                        species = Species.objects.get(
+                        species_obj = Species.objects.get(
                             models.Q(name__icontains=primary_species) |
                             models.Q(scientific_name__icontains=primary_species) |
                             models.Q(name__iexact=primary_species) |
                             models.Q(scientific_name__iexact=primary_species)
                         )
-                        validated_species_name = species.name
+                        validated_species_name = species_obj.name
                         print(f"DEBUG: Found species in database - {validated_species_name}")
                     except Species.DoesNotExist:
                         # Try more flexible matching for common names
                         try:
                             species_name_lower = primary_species.lower()
-                            species = None
                             
                             if "chinese egret" in species_name_lower or "swinhoe" in species_name_lower:
-                                species = Species.objects.filter(name__icontains="CHINESE").filter(name__icontains="EGRET").first()
-                                if not species:
-                                    species = Species.objects.filter(name__icontains="CHINESE").first()
+                                species_obj = Species.objects.filter(name__icontains="CHINESE").filter(name__icontains="EGRET").first()
+                                if not species_obj:
+                                    species_obj = Species.objects.filter(name__icontains="CHINESE").first()
                             elif "little egret" in species_name_lower:
-                                species = Species.objects.filter(name__icontains="LITTLE").filter(name__icontains="EGRET").first()
-                                if not species:
-                                    species = Species.objects.filter(name__icontains="GARZETTA").first()
+                                species_obj = Species.objects.filter(name__icontains="LITTLE").filter(name__icontains="EGRET").first()
+                                if not species_obj:
+                                    species_obj = Species.objects.filter(name__icontains="GARZETTA").first()
                             elif "great egret" in species_name_lower:
-                                species = Species.objects.filter(name__icontains="GREAT").filter(name__icontains="EGRET").first()
-                                if not species:
-                                    species = Species.objects.filter(name__icontains="ALBA").first()
+                                species_obj = Species.objects.filter(name__icontains="GREAT").filter(name__icontains="EGRET").first()
+                                if not species_obj:
+                                    species_obj = Species.objects.filter(name__icontains="ALBA").first()
                             elif "intermediate egret" in species_name_lower:
-                                species = Species.objects.filter(name__icontains="INTERMEDIATE").filter(name__icontains="EGRET").first()
+                                species_obj = Species.objects.filter(name__icontains="INTERMEDIATE").filter(name__icontains="EGRET").first()
                             elif "cattle egret" in species_name_lower or "western cattle" in species_name_lower:
-                                species = Species.objects.filter(name__icontains="CATTLE").filter(name__icontains="EGRET").first()
-                                if not species:
-                                    species = Species.objects.filter(name__icontains="BUBULCUS").first()
+                                species_obj = Species.objects.filter(name__icontains="CATTLE").filter(name__icontains="EGRET").first()
+                                if not species_obj:
+                                    species_obj = Species.objects.filter(name__icontains="BUBULCUS").first()
                             elif "reef egret" in species_name_lower or "pacific reef" in species_name_lower:
-                                species = Species.objects.filter(name__icontains="REEF").filter(name__icontains="EGRET").first()
-                                if not species:
-                                    species = Species.objects.filter(name__icontains="SACRA").first()
+                                species_obj = Species.objects.filter(name__icontains="REEF").filter(name__icontains="EGRET").first()
+                                if not species_obj:
+                                    species_obj = Species.objects.filter(name__icontains="SACRA").first()
                             else:
                                 raise Species.DoesNotExist
                             
-                            if species:
-                                validated_species_name = species.name
+                            if species_obj:
+                                validated_species_name = species_obj.name
                                 print(f"DEBUG: Found species via flexible matching - {validated_species_name}")
                             else:
                                 raise Species.DoesNotExist
@@ -1256,71 +1275,111 @@ def allocate_results(request):
                             )
                             return redirect("image_processing:allocate")
                     except Species.MultipleObjectsReturned:
-                        species = Species.objects.filter(
+                        species_obj = Species.objects.filter(
                             models.Q(name__icontains=primary_species) |
                             models.Q(scientific_name__icontains=primary_species) |
                             models.Q(name__iexact=primary_species) |
                             models.Q(scientific_name__iexact=primary_species)
                         ).first()
-                        validated_species_name = species.name if species.name else primary_species
-                        print(f"DEBUG: Multiple species found, using: {validated_species_name}")
+                        if species_obj:
+                            validated_species_name = species_obj.name
+                            print(f"DEBUG: Multiple species found, using: {validated_species_name}")
+                        else:
+                            # This shouldn't happen if MultipleObjectsReturned was raised, but handle it
+                            raise Species.DoesNotExist(f"Unexpected error: MultipleObjectsReturned but no species found for '{primary_species}'")
 
-                    # Single species case
-                    species_counts[validated_species_name] = result.total_detections
+                    # Validate species_obj is set before storing
+                    if not species_obj or not validated_species_name:
+                        messages.error(
+                            request,
+                            f"❌ Species '{primary_species}' could not be resolved to a valid species object. Please add it to the fauna management system."
+                        )
+                        return redirect("image_processing:allocate")
+
+                    # Single species case - store Species object and count
+                    species_data[validated_species_name] = (species_obj, result.total_detections)
+                else:
+                    # No valid species found for single-species case
+                    messages.error(
+                        request,
+                        f"❌ No valid species found for result '{result.image_upload.title}'. Species detection was '{primary_species}'. Please review the result or add the species to the fauna management system."
+                    )
+                    return redirect("image_processing:allocate")
+
+            # Validate that we have species data to allocate
+            if not species_data:
+                messages.error(
+                    request,
+                    f"❌ No valid species found for result '{result.image_upload.title}'. Cannot allocate to census without species information."
+                )
+                return redirect("image_processing:allocate")
 
             # Create CensusObservation records for each species
+            # Use transaction to ensure atomicity of entire allocation process
             created_observations = []
-            for species_name, total_count in species_counts.items():
-                try:
-                    # Check if we already have an observation for this species on this date
-                    observation, obs_created = CensusObservation.objects.get_or_create(
-                        census=census,
-                        species_name=species_name,
-                        defaults={
-                            'count': total_count,
-                            'family': 'Ardeidae',  # Heron/egret family
-                        }
-                    )
+            try:
+                with transaction.atomic():
+                    # Create/update census observations
+                    for species_name, (species_obj, total_count) in species_data.items():
+                        # Check if we already have an observation for this species on this date
+                        observation, obs_created = CensusObservation.objects.get_or_create(
+                            census=census,
+                            species_name=species_name,
+                            defaults={
+                                'species': species_obj,  # ✅ FIX: Set Species ForeignKey
+                                'count': total_count,
+                                'family': 'Ardeidae',  # Heron/egret family
+                            }
+                        )
 
-                    if not obs_created:
-                        # Update existing observation count
-                        old_count = observation.count
-                        observation.count += total_count
-                        observation.save()
-                        print(f"DEBUG: Updated CensusObservation - Species: {species_name}, Old count: {old_count}, New count: {observation.count}")
-                    else:
-                        print(f"DEBUG: Created CensusObservation - Species: {species_name}, Count: {observation.count}")
+                        if not obs_created:
+                            # Update existing observation count and ensure species FK is set
+                            old_count = observation.count
+                            observation.count += total_count
+                            if not observation.species and species_obj:
+                                observation.species = species_obj  # ✅ FIX: Set FK if missing
+                            observation.save()
+                            print(f"DEBUG: Updated CensusObservation - Species: {species_name}, Old count: {old_count}, New count: {observation.count}")
+                        else:
+                            print(f"DEBUG: Created CensusObservation - Species: {species_name} (FK: {species_obj.id if species_obj else 'None'}), Count: {observation.count}")
 
-                    created_observations.append((species_name, total_count, obs_created))
+                        created_observations.append((species_name, total_count, obs_created))
+                    
+                    # Update processing result status within same transaction
+                    # This ensures if observation creation succeeds but allocation fails, we rollback everything
+                    result.allocate_to_census(site=site, census=census, allocated_by=request.user)
+                    
+                    # Refresh census from database to see updated totals (still within transaction)
+                    census.refresh_from_db()
+                    print(f"DEBUG: Census ID {census.id} - After allocation: Birds: {census.total_birds}, Species: {census.total_species}")
 
-                except Exception as e:
-                    print(f"ERROR: Failed to create CensusObservation for {species_name} - {e}")
+            except Species.DoesNotExist as e:
+                # Species not found error - provide helpful message
+                error_msg = f"Species not found in database. Please ensure the species '{str(e)}' exists in Species Management before allocating."
+                print(f"ERROR: {error_msg}")
+                print(f"ERROR: Full exception: {type(e).__name__}: {str(e)}")
+                import traceback
+                traceback.print_exc()
+                messages.error(request, f"❌ {error_msg}")
+                return redirect("image_processing:allocate")
+            except Exception as e:
+                # If any step fails, rollback and show error
+                error_msg = f"Failed to allocate result to census: {str(e)}"
+                print(f"ERROR: {error_msg}")
+                print(f"ERROR: Full exception: {type(e).__name__}: {str(e)}")
+                import traceback
+                traceback.print_exc()
+                messages.error(request, f"❌ {error_msg}")
+                return redirect("image_processing:allocate")
 
             print(f"DEBUG: Created {len(created_observations)} CensusObservation records")
             for species_name, count, was_created in created_observations:
                 print(f"  - {species_name}: {count} birds ({'CREATED' if was_created else 'UPDATED'})")
 
             # The census totals will be automatically updated via the CensusObservation save() method
-            print(f"DEBUG: Census ID {census.id} - Before save: Birds: {census.total_birds}, Species: {census.total_species}")
-
-            # Refresh census from database to see updated totals
+            # Refresh again outside transaction to ensure we have latest data
             census.refresh_from_db()
-            print(f"DEBUG: Census ID {census.id} - After refresh: Birds: {census.total_birds}, Species: {census.total_species}")
-
-            # Create allocation history record for tracking (temporarily disabled until migration is applied)
-            # from apps.locations.models import AllocationHistory
-            # AllocationHistory.objects.create(
-            #     processing_result=result,
-            #     census=census_observation,
-            #     allocated_by=request.user,
-            #     bird_count=result.final_count,
-            #     site=site,
-            #     observation_date=observation_date,
-            #     notes=f"Allocated via image processing - {result.image_upload.title}"
-            # )
-
-            # Update processing result status to show it's been allocated
-            result.allocate_to_census(site=site, census=census, allocated_by=request.user)
+            print(f"DEBUG: Census ID {census.id} - Final totals: Birds: {census.total_birds}, Species: {census.total_species}")
 
             # Log the allocation activity
             UserActivity.log_activity(
@@ -1336,8 +1395,8 @@ def allocate_results(request):
                     'site_name': site.name,
                     'census_id': str(census.id),
                     'census_date': str(census.census_date),
-                    'species_allocated': list(species_counts.keys()),
-                    'total_birds': sum(species_counts.values()),
+                    'species_allocated': list(species_data.keys()),
+                    'total_birds': sum(count for _, count in species_data.values()),
                     'allocation_details': {
                         'year': census_year.year,
                         'month': census_month.month,
@@ -1348,7 +1407,7 @@ def allocate_results(request):
 
             # Create success message with species details
             species_details = []
-            for species_name, count in species_counts.items():
+            for species_name, (_, count) in species_data.items():
                 species_details.append(f"{count} {species_name}")
             
             species_summary = ", ".join(species_details)
@@ -1402,6 +1461,9 @@ def allocate_results(request):
 
 def handle_batch_allocation(request, result_ids):
     """Handle batch allocation of multiple results"""
+    from apps.locations.models import CensusObservation
+    from apps.fauna.models import Species
+    
     site_id = request.POST.get("site_id")
     year = request.POST.get("year")
     month = request.POST.get("month")
@@ -1433,126 +1495,156 @@ def handle_batch_allocation(request, result_ids):
         allocated_count = 0
         failed_results = []
         
+        # Process each result with its own transaction (partial success allowed)
         for result_id in result_ids:
             try:
-                result = ProcessingResult.objects.get(
-                    id=result_id,
-                    review_decision__in=['APPROVED', 'OVERRIDDEN']
-                )
-                
-                # Check if already allocated
-                if result.image_upload.upload_status == 'ENGAGED':
-                    failed_results.append(f"{result.image_upload.title} (already allocated)")
-                    continue
-                
-                # Process species allocation (same logic as single allocation)
-                species_counts = {}
-                
-                # Check if all_detections exists and has data (new multi-species format)
-                if result.all_detections and len(result.all_detections) > 0:
-                    # Process each detection in all_detections
-                    for detection in result.all_detections:
-                        species_name = detection.get("species", detection.get('class', 'UNKNOWN'))
-                        count = 1  # Each detection represents one bird
-                        
-                        if species_name != 'UNKNOWN':
-                            # Accumulate counts per species
-                            if species_name not in species_counts:
-                                species_counts[species_name] = 0
-                            species_counts[species_name] += count
-                else:
-                    # Fallback to single-species logic for backward compatibility
-                    primary_species = result.detected_species if result.detected_species != "UNKNOWN" else None
-                    if primary_species:
-                        species_counts[primary_species] = result.final_count
-                
-                # Create census observations for each species (using same logic as single allocation)
-                for species_name, count in species_counts.items():
-                    try:
-                        # Find species in database using the same flexible matching as single allocation
-                        try:
-                            species = Species.objects.get(
-                                models.Q(name__icontains=species_name) |
-                                models.Q(scientific_name__icontains=species_name) |
-                                models.Q(name__iexact=species_name) |
-                                models.Q(scientific_name__iexact=species_name)
-                            )
-                            validated_species_name = species.name
-                        except Species.DoesNotExist:
-                            # Try more flexible matching for common names
+                # Use transaction per result to ensure atomicity
+                with transaction.atomic():
+                    result = ProcessingResult.objects.get(
+                        id=result_id,
+                        review_decision__in=['APPROVED', 'OVERRIDDEN']
+                    )
+                    
+                    # Check if already allocated
+                    if result.image_upload.upload_status == 'ENGAGED':
+                        failed_results.append(f"{result.image_upload.title} (already allocated)")
+                        continue
+                    
+                    # Process species allocation - store (species_obj, species_name) tuples
+                    species_data = {}  # Format: {species_name: (species_obj, count)}
+                    
+                    # Check if all_detections exists and has data (new multi-species format)
+                    if result.all_detections and len(result.all_detections) > 0:
+                        # Process each detection in all_detections
+                        for detection in result.all_detections:
+                            species_name = detection.get("species", detection.get('class', 'UNKNOWN'))
+                            count = 1  # Each detection represents one bird
+                            
+                            if species_name != 'UNKNOWN':
+                                # Find and validate species (same logic as single allocation)
+                                species_obj = None
+                                validated_species_name = None
+                                
+                                try:
+                                    species_obj = Species.objects.get(
+                                        models.Q(name__icontains=species_name) |
+                                        models.Q(scientific_name__icontains=species_name) |
+                                        models.Q(name__iexact=species_name) |
+                                        models.Q(scientific_name__iexact=species_name)
+                                    )
+                                    validated_species_name = species_obj.name
+                                except Species.DoesNotExist:
+                                    # Try flexible matching
+                                    species_name_lower = species_name.lower()
+                                    
+                                    if "chinese egret" in species_name_lower or "swinhoe" in species_name_lower:
+                                        species_obj = Species.objects.filter(name__icontains="CHINESE").filter(name__icontains="EGRET").first()
+                                        if not species_obj:
+                                            species_obj = Species.objects.filter(name__icontains="CHINESE").first()
+                                    elif "little egret" in species_name_lower:
+                                        species_obj = Species.objects.filter(name__icontains="LITTLE").filter(name__icontains="EGRET").first()
+                                        if not species_obj:
+                                            species_obj = Species.objects.filter(name__icontains="GARZETTA").first()
+                                    elif "great egret" in species_name_lower:
+                                        species_obj = Species.objects.filter(name__icontains="GREAT").filter(name__icontains="EGRET").first()
+                                        if not species_obj:
+                                            species_obj = Species.objects.filter(name__icontains="ALBA").first()
+                                    elif "intermediate egret" in species_name_lower:
+                                        species_obj = Species.objects.filter(name__icontains="INTERMEDIATE").filter(name__icontains="EGRET").first()
+                                    elif "cattle egret" in species_name_lower or "western cattle" in species_name_lower:
+                                        species_obj = Species.objects.filter(name__icontains="CATTLE").filter(name__icontains="EGRET").first()
+                                        if not species_obj:
+                                            species_obj = Species.objects.filter(name__icontains="BUBULCUS").first()
+                                    elif "reef egret" in species_name_lower or "pacific reef" in species_name_lower:
+                                        species_obj = Species.objects.filter(name__icontains="REEF").filter(name__icontains="EGRET").first()
+                                        if not species_obj:
+                                            species_obj = Species.objects.filter(name__icontains="SACRA").first()
+                                    
+                                    if species_obj:
+                                        validated_species_name = species_obj.name
+                                    else:
+                                        raise Species.DoesNotExist(f"Species '{species_name}' not found")
+                                except Species.MultipleObjectsReturned:
+                                    species_obj = Species.objects.filter(
+                                        models.Q(name__icontains=species_name) |
+                                        models.Q(scientific_name__icontains=species_name) |
+                                        models.Q(name__iexact=species_name) |
+                                        models.Q(scientific_name__iexact=species_name)
+                                    ).first()
+                                    if species_obj:
+                                        validated_species_name = species_obj.name
+                                    else:
+                                        # This shouldn't happen if MultipleObjectsReturned was raised, but handle it
+                                        raise Species.DoesNotExist(f"Unexpected error: MultipleObjectsReturned but no species found for '{species_name}'")
+                                
+                                # Validate species_obj is set before adding to species_data
+                                if not species_obj or not validated_species_name:
+                                    raise Species.DoesNotExist(f"Species '{species_name}' could not be resolved to a valid species object")
+                                
+                                # Accumulate counts, storing Species object
+                                if validated_species_name not in species_data:
+                                    species_data[validated_species_name] = (species_obj, 0)
+                                existing_obj, existing_count = species_data[validated_species_name]
+                                species_data[validated_species_name] = (existing_obj, existing_count + count)
+                    else:
+                        # Fallback to single-species logic for backward compatibility
+                        primary_species = result.detected_species if result.detected_species != "UNKNOWN" else None
+                        if primary_species:
+                            # Find species using same logic
                             try:
-                                species_name_lower = species_name.lower()
-                                species = None
-                                
-                                if "chinese egret" in species_name_lower or "swinhoe" in species_name_lower:
-                                    species = Species.objects.filter(name__icontains="CHINESE").filter(name__icontains="EGRET").first()
-                                    if not species:
-                                        species = Species.objects.filter(name__icontains="CHINESE").first()
-                                elif "little egret" in species_name_lower:
-                                    species = Species.objects.filter(name__icontains="LITTLE").filter(name__icontains="EGRET").first()
-                                    if not species:
-                                        species = Species.objects.filter(name__icontains="GARZETTA").first()
-                                elif "great egret" in species_name_lower:
-                                    species = Species.objects.filter(name__icontains="GREAT").filter(name__icontains="EGRET").first()
-                                    if not species:
-                                        species = Species.objects.filter(name__icontains="ALBA").first()
-                                elif "intermediate egret" in species_name_lower:
-                                    species = Species.objects.filter(name__icontains="INTERMEDIATE").filter(name__icontains="EGRET").first()
-                                elif "cattle egret" in species_name_lower or "western cattle" in species_name_lower:
-                                    species = Species.objects.filter(name__icontains="CATTLE").filter(name__icontains="EGRET").first()
-                                    if not species:
-                                        species = Species.objects.filter(name__icontains="BUBULCUS").first()
-                                elif "reef egret" in species_name_lower or "pacific reef" in species_name_lower:
-                                    species = Species.objects.filter(name__icontains="REEF").filter(name__icontains="EGRET").first()
-                                    if not species:
-                                        species = Species.objects.filter(name__icontains="SACRA").first()
-                                else:
-                                    raise Species.DoesNotExist
-                                
-                                if species:
-                                    validated_species_name = species.name
-                                else:
-                                    raise Species.DoesNotExist
+                                species_obj = Species.objects.get(
+                                    models.Q(name__icontains=primary_species) |
+                                    models.Q(scientific_name__icontains=primary_species) |
+                                    models.Q(name__iexact=primary_species) |
+                                    models.Q(scientific_name__iexact=primary_species)
+                                )
+                                validated_species_name = species_obj.name
+                                species_data[validated_species_name] = (species_obj, result.final_count)
                             except Species.DoesNotExist:
-                                print(f"ERROR: Species '{species_name}' not found in database")
-                                failed_results.append(f"{result.image_upload.title} (species '{species_name}' not found)")
-                                continue
-                        except Species.MultipleObjectsReturned:
-                            species = Species.objects.filter(
-                                models.Q(name__icontains=species_name) |
-                                models.Q(scientific_name__icontains=species_name) |
-                                models.Q(name__iexact=species_name) |
-                                models.Q(scientific_name__iexact=species_name)
-                            ).first()
-                            validated_species_name = species.name if species else species_name
-                        
-                        # Create CensusObservation using the same format as single allocation
+                                raise Species.DoesNotExist(f"Species '{primary_species}' not found")
+                        else:
+                            # No primary species found - raise error
+                            raise Species.DoesNotExist(f"No valid species found for result '{result.image_upload.title}'")
+                    
+                    # Validate that we have species data before creating observations
+                    if not species_data:
+                        raise ValueError(f"No valid species found for result '{result.image_upload.title}'. Cannot allocate without species information.")
+                    
+                    # Create census observations for each species
+                    for species_name, (species_obj, count) in species_data.items():
+                        # Create CensusObservation with both species FK and name
                         observation, obs_created = CensusObservation.objects.get_or_create(
                             census=census,
-                            species_name=validated_species_name,
+                            species_name=species_name,
                             defaults={
+                                'species': species_obj,  # ✅ FIX: Set Species ForeignKey
                                 'count': count,
-                                'family': 'Ardeidae',  # Heron/egret family
+                                'family': 'Ardeidae',
                             }
                         )
                         
                         if not obs_created:
-                            # Update existing observation count
+                            # Update existing observation count and ensure species FK is set
                             observation.count += count
+                            if not observation.species and species_obj:
+                                observation.species = species_obj  # ✅ FIX: Set FK if missing
                             observation.save()
-                        
-                    except Exception as e:
-                        print(f"Error creating census observation for {species_name}: {e}")
-                        failed_results.append(f"{result.image_upload.title} (error: {str(e)})")
-                
-                # Update processing result status
-                result.allocate_to_census(site=site, census=census, allocated_by=request.user)
-                allocated_count += 1
-                
+                    
+                    # Update processing result status only after successful observation creation
+                    result.allocate_to_census(site=site, census=census, allocated_by=request.user)
+                    allocated_count += 1
+                    
             except ProcessingResult.DoesNotExist:
                 failed_results.append(f"Result {result_id} (not found)")
+            except (Species.DoesNotExist, ValueError) as e:
+                # Handle species not found or empty species_data
+                failed_results.append(f"{result_id} (error: {str(e)})")
+                print(f"ERROR: Batch allocation failed for result {result_id}: {e}")
             except Exception as e:
-                failed_results.append(f"Result {result_id} (error: {str(e)})")
+                failed_results.append(f"{result_id} (error: {str(e)})")
+                print(f"ERROR: Batch allocation failed for result {result_id}: {e}")
+                import traceback
+                traceback.print_exc()
         
         # Create success message
         if allocated_count > 0:

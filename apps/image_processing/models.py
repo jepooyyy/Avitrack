@@ -267,11 +267,36 @@ class ProcessingResult(models.Model):
         """Override AI result with manual classification"""
         self.is_overridden = True
         self.overridden_species = new_species
-        self.overridden_count = new_count
+        self.overridden_count = new_count if new_count is not None else self.total_detections
         self.override_reason = reason
         self.review_decision = ReviewDecision.OVERRIDDEN
         self.reviewed_by = reviewer
         self.reviewed_at = timezone.now()
+
+        # ✅ FIX: Update all_detections to reflect the override
+        # When overriding, replace all_detections with a single entry for the overridden species
+        # This ensures allocation uses the overridden data, not the original AI detections
+        override_count = self.overridden_count if self.overridden_count is not None else self.total_detections
+        
+        # Convert species choice value to display name for consistency
+        species_display = dict(EgretSpecies.choices).get(new_species, new_species)
+        
+        # Replace all_detections with override data
+        # Create one detection entry per bird (if count > 1) or a single entry with count
+        # For simplicity and consistency with allocation logic, create one entry per bird
+        self.all_detections = [
+            {
+                "species": species_display,
+                "confidence": 1.0,  # Override has 100% confidence (manual verification)
+                "bounding_box": self.bounding_box if self.bounding_box else {},
+                "id": i + 1,
+                "overridden": True  # Flag to indicate this is an override
+            }
+            for i in range(override_count)
+        ]
+        
+        # Also update total_detections to match override count
+        self.total_detections = override_count
 
         # Move image from ORGANIZED to REFLECTED status (reviewed and overridden)
         self.image_upload.upload_status = ProcessingStatus.REFLECTED
