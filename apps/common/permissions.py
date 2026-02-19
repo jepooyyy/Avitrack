@@ -236,6 +236,13 @@ def user_permissions(request):
     Add user permissions to template context
     """
     if request.user.is_authenticated:
+        # Check if analytics_new app is available (use app label, not full AppConfig path)
+        try:
+            from django.apps import apps
+            analytics_available = apps.is_installed('analytics_new')
+        except Exception:
+            analytics_available = True  # Default to True so nav link shows if app is in INSTALLED_APPS
+        
         return {
             'user_permissions': get_user_effective_permissions(request.user),
             'can_generate_reports': has_permission(request.user, 'can_generate_reports'),
@@ -246,5 +253,6 @@ def user_permissions(request):
             'can_access_weather': has_permission(request.user, 'can_access_weather'),
             'can_access_analytics': has_permission(request.user, 'can_access_analytics'),
             'can_manage_users': has_permission(request.user, 'can_manage_users'),
+            'analytics_new_available': analytics_available,
         }
-    return {}
+    return {'analytics_new_available': False, 'can_access_analytics': False}

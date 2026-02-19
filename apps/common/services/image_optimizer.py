@@ -10,7 +10,20 @@ from typing import Dict, Optional, Tuple, Union
 
 from django.conf import settings
 from django.core.files.base import ContentFile
-from PIL import Image
+
+# Graceful PIL import with fallback
+try:
+    from PIL import Image
+    PIL_AVAILABLE = True
+except ImportError as e:
+    PIL_AVAILABLE = False
+    Image = None
+    import warnings
+    warnings.warn(
+        f"PIL/Pillow not available: {e}. Image optimization features will be disabled. "
+        "Please reinstall Pillow: pip install --force-reinstall Pillow",
+        ImportWarning
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -202,6 +215,10 @@ class UniversalImageOptimizer:
         Optimize image for web delivery.
         Focus: Small file size, good quality, fast loading.
         """
+        if not PIL_AVAILABLE:
+            logger.warning("PIL not available - cannot optimize image for web")
+            return None
+        
         try:
             image = Image.open(io.BytesIO(image_content))
 
@@ -246,6 +263,10 @@ class UniversalImageOptimizer:
         Optimize image specifically for AI processing.
         Focus: Consistent dimensions, minimal artifacts.
         """
+        if not PIL_AVAILABLE:
+            logger.warning("PIL not available - cannot optimize image for AI")
+            return None
+        
         try:
             image = Image.open(io.BytesIO(image_content))
 
@@ -254,7 +275,10 @@ class UniversalImageOptimizer:
                 image = image.convert("RGB")
 
             # Resize for AI processing (640x640 is standard for YOLO)
-            image.thumbnail(self.ai_dimensions, Image.Resampling.LANCZOS)
+            if PIL_AVAILABLE and hasattr(Image, 'Resampling'):
+                image.thumbnail(self.ai_dimensions, Image.Resampling.LANCZOS)
+            else:
+                image.thumbnail(self.ai_dimensions)
 
             # Save with high quality for AI processing
             ai_buffer = io.BytesIO()
@@ -280,6 +304,10 @@ class UniversalImageOptimizer:
         Create a thumbnail version of the image.
         Focus: Small size, fast loading, good quality.
         """
+        if not PIL_AVAILABLE:
+            logger.warning("PIL not available - cannot create thumbnail")
+            return None
+        
         try:
             image = Image.open(io.BytesIO(image_content))
 
@@ -292,7 +320,10 @@ class UniversalImageOptimizer:
                 image = background
 
             # Create thumbnail
-            image.thumbnail(size, Image.Resampling.LANCZOS)
+            if PIL_AVAILABLE and hasattr(Image, 'Resampling'):
+                image.thumbnail(size, Image.Resampling.LANCZOS)
+            else:
+                image.thumbnail(size)
 
             # Save as JPEG
             output_buffer = io.BytesIO()
@@ -313,8 +344,10 @@ class UniversalImageOptimizer:
     # UTILITY METHODS
     # ============================================================================
 
-    def _resize_image(self, image: Image.Image, max_dimensions: Tuple[int, int]) -> Image.Image:
+    def _resize_image(self, image, max_dimensions: Tuple[int, int]):
         """Resize image maintaining aspect ratio."""
+        if not PIL_AVAILABLE or image is None:
+            return image
         width, height = image.size
         max_width, max_height = max_dimensions
 
@@ -326,12 +359,17 @@ class UniversalImageOptimizer:
         if scale_factor < 1:
             new_width = int(width * scale_factor)
             new_height = int(height * scale_factor)
-            image = image.resize((new_width, new_height), Image.Resampling.LANCZOS)
+            if PIL_AVAILABLE and hasattr(Image, 'Resampling'):
+                image = image.resize((new_width, new_height), Image.Resampling.LANCZOS)
+            else:
+                image = image.resize((new_width, new_height))
 
         return image
 
-    def _get_best_format(self, image: Image.Image) -> str:
+    def _get_best_format(self, image) -> str:
         """Determine best format based on image characteristics."""
+        if not PIL_AVAILABLE or image is None:
+            return "JPEG"
         if image.mode == "RGBA" or (hasattr(image, 'info') and 'transparency' in image.info):
             return "PNG"
         elif self.enable_webp:
@@ -362,6 +400,9 @@ class UniversalImageOptimizer:
 
     def validate_image(self, image_content: bytes) -> Tuple[bool, Optional[str]]:
         """Validate image content."""
+        if not PIL_AVAILABLE:
+            return False, "PIL not available - cannot validate image"
+        
         try:
             image = Image.open(io.BytesIO(image_content))
             image.verify()
@@ -371,6 +412,10 @@ class UniversalImageOptimizer:
 
     def get_image_info(self, image_content: bytes) -> Optional[Dict]:
         """Get basic image information."""
+        if not PIL_AVAILABLE:
+            logger.warning("PIL not available - cannot get image info")
+            return None
+        
         try:
             image = Image.open(io.BytesIO(image_content))
             return {
