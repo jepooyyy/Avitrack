@@ -1,0 +1,38 @@
+{
+    "include": [
+        "apps",
+        "avicast_project",
+        "management",
+        "scripts"
+    ],
+    "exclude": [
+        "**/__pycache__",
+        "**/venv",
+        "**/venv_backup",
+        "**/node_modules",
+        "**/staticfiles",
+        "**/media",
+        "**/cache",
+        "**/runs",
+        "**/training/runs"
+    ],
+    "pythonVersion": "3.11",
+    "pythonPlatform": "Windows",
+    "venvPath": ".",
+    "venv": "venv",
+    "executionEnvironments": [
+        {
+            "root": ".",
+            "pythonVersion": "3.11",
+            "pythonPlatform": "Windows",
+            "extraPaths": [
+                "venv/Lib/site-packages"
+            ]
+        }
+    ],
+    "reportMissingImports": "warning",
+    "reportMissingTypeStubs": false,
+    "typeCheckingMode": "basic",
+    "reportAttributeAccessIssue": "none",
+    "reportGeneralTypeIssues": "warning"
+}
