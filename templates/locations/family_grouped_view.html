@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static format_filters %}
 
 {% block title %}Family-Grouped Data - {{ site.name }}{% endblock %}
 
@@ -338,7 +338,7 @@
                         {% for species_name, species_info in family_info.species.items %}
                         <tr>
                             <td>
-                                <div class="species-name">{{ species_name }}</div>
+                                <div class="species-name">{{ species_name|titlecase }}</div>
                             </td>
                             <td class="text-center">
                                 <span class="count-badge">{{ species_info.total_count }}</span>

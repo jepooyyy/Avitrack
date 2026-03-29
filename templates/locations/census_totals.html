@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static format_filters %}
 
 {% block title %}Census Totals - AVITRACK{% endblock %}
 
@@ -153,7 +153,7 @@
                         </div>
                         <small class="totals-summary-label">Total Birds Counted</small>
                     </div>
-                    <h2 class="totals-summary-value">{{ grand_total_birds|default:"0" }}</h2>
+                    <h2 class="totals-summary-value">{{ grand_total_birds|default:0|intcomma_thousands }}</h2>
                 </div>
             </div>
         </div>
@@ -166,7 +166,7 @@
                         </div>
                         <small class="totals-summary-label">Species Recorded</small>
                     </div>
-                    <h2 class="totals-summary-value">{{ grand_total_species|default:"0" }}</h2>
+                    <h2 class="totals-summary-value">{{ grand_total_species|default:0|intcomma_thousands }}</h2>
                 </div>
             </div>
         </div>
@@ -179,7 +179,7 @@
                         </div>
                         <small class="totals-summary-label">Census Events</small>
                     </div>
-                    <h2 class="totals-summary-value">{{ grand_total_census|default:"0" }}</h2>
+                    <h2 class="totals-summary-value">{{ grand_total_census|default:0|intcomma_thousands }}</h2>
                 </div>
             </div>
         </div>
@@ -294,16 +294,16 @@
                             <td>{{ total.census__month__month }}</td>
                             <td class="text-end">
                                 <h5 class="mb-0 text-success">
-                                    {{ total.total_birds|default:"0" }}
+                                    {{ total.total_birds|default:0|intcomma_thousands }}
                                 </h5>
                             </td>
                             <td class="text-end">
                                 <span class="badge bg-success">
-                                    {{ total.total_species|default:"0" }}
+                                    {{ total.total_species|default:0|intcomma_thousands }}
                                 </span>
                             </td>
                             <td class="text-end text-muted">
-                                {{ total.census_count|default:"0" }}
+                                {{ total.census_count|default:0|intcomma_thousands }}
                             </td>
                             <td class="text-center">
                                 <a href="{% url 'locations:species_breakdown' %}?site={{ total.census__month__year__site__id }}&year={{ total.census__month__year__year }}&month={{ total.census__month__month }}" 

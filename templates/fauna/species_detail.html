@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static format_filters %}
 
 {% block title %}{{ species.name }} - Species Details - AVITRACK{% endblock %}
 
@@ -73,7 +73,7 @@
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label class="form-label fw-bold text-muted small">COMMON NAME</label>
-                                <div class="fw-semibold">{{ species.name }}</div>
+                                <div class="fw-semibold">{{ species.name|titlecase }}</div>
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -92,17 +92,7 @@
                             <div class="mb-3">
                                 <label class="form-label fw-bold text-muted small">CONSERVATION STATUS</label>
                                 <div>
-                                    {% if species.iucn_status == 'CR' %}
-                                        <span class="badge bg-danger">Critically Endangered</span>
-                                    {% elif species.iucn_status == 'EN' %}
-                                        <span class="badge bg-danger">Endangered</span>
-                                    {% elif species.iucn_status == 'VU' %}
-                                        <span class="badge bg-info">Vulnerable</span>
-                                    {% elif species.iucn_status == 'NT' %}
-                                        <span class="badge bg-primary">Near Threatened</span>
-                                    {% else %}
-                                        <span class="badge bg-success">Least Concern</span>
-                                    {% endif %}
+                                    <span class="badge {{ species.iucn_status|iucn_badge_class }}">{{ species.iucn_status|iucn_label }}</span>
                                 </div>
                             </div>
                         </div>
@@ -151,7 +141,7 @@
                             </div>
                             <div class="col-md-4">
                                 <div class="border rounded p-3 bg-light">
-                                    <h4 class="text-success mb-1">{{ total_birds_observed }}</h4>
+                                    <h4 class="text-success mb-1">{{ total_birds_observed|default:0|intcomma_thousands }}</h4>
                                     <small class="text-muted">Total Birds Observed</small>
                                 </div>
                             </div>

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static format_filters %}
 
 {% block title %}Census Details - {{ census.census_date }}{% endblock %}
 
@@ -260,9 +260,9 @@
                                                 <div>
                                                     <div class="fw-semibold text-dark">
                                                         {% if observation.species %}
-                                                        {{ observation.species.name }}
+                                                        {{ observation.species.name|titlecase }}
                                                         {% else %}
-                                                        {{ observation.species_name }}
+                                                        {{ observation.species_name|titlecase }}
                                                         {% endif %}
                                                     </div>
                                                 </div>
@@ -318,9 +318,9 @@
                                                 <div>
                                                     <div class="fw-semibold text-dark">
                                                         {% if observation.species %}
-                                                        {{ observation.species.name }}
+                                                        {{ observation.species.name|titlecase }}
                                                         {% else %}
-                                                        {{ observation.species_name }}
+                                                        {{ observation.species_name|titlecase }}
                                                         {% endif %}
                                                     </div>
                                                 </div>
@@ -366,9 +366,9 @@
                                                 <div>
                                                     <div class="fw-semibold text-dark">
                                                         {% if observation.species %}
-                                                        {{ observation.species.name }}
+                                                        {{ observation.species.name|titlecase }}
                                                         {% else %}
-                                                        {{ observation.species_name }}
+                                                        {{ observation.species_name|titlecase }}
                                                         {% endif %}
                                                     </div>
                                                 </div>

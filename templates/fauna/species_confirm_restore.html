@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static format_filters %}
 
 {% block title %}Restore Species - AVITRACK{% endblock %}
 
@@ -76,17 +76,7 @@
                         <div class="col-md-6">
                             <label class="form-label fw-bold text-muted small">IUCN STATUS</label>
                             <div>
-                                {% if object.iucn_status == 'CR' %}
-                                    <span class="badge bg-danger">Critically Endangered</span>
-                                {% elif object.iucn_status == 'EN' %}
-                                    <span class="badge bg-warning">Endangered</span>
-                                {% elif object.iucn_status == 'VU' %}
-                                    <span class="badge bg-info">Vulnerable</span>
-                                {% elif object.iucn_status == 'NT' %}
-                                    <span class="badge bg-primary">Near Threatened</span>
-                                {% else %}
-                                    <span class="badge bg-success">Least Concern</span>
-                                {% endif %}
+                                <span class="badge {{ object.iucn_status|iucn_badge_class }}">{{ object.iucn_status|iucn_label }}</span>
                             </div>
                         </div>
                     </div>

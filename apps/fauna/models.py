@@ -65,9 +65,12 @@ class Species(OptimizableImageMixin):
     def save(self, *args, **kwargs):
         """Override save to update related text fields when name changes."""
         from django.db import transaction
-        from apps.fauna.utils import normalize_scientific_name
+        from apps.fauna.utils import normalize_scientific_name, normalize_common_name
 
-        # Normalize scientific name: all lowercase when provided; treat blank as None
+        # Normalize common name to Title Case (not all caps)
+        if self.name and self.name.strip():
+            self.name = normalize_common_name(self.name)
+        # Scientific name: Genus species (first letter cap per word)
         if self.scientific_name is not None and not self.scientific_name.strip():
             self.scientific_name = None
         elif self.scientific_name and self.scientific_name.strip():

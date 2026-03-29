@@ -550,7 +550,12 @@ class CensusObservation(models.Model):
         return f"{self.species.name if self.species else self.species_name} - {self.count} birds"
 
     def save(self, *args, **kwargs):
-        """Override save - totals updated by signal handler"""
+        """Override save - normalize species_name and totals updated by signal handler"""
+        # Normalize species_name to Title Case (not all caps)
+        if self.species_name and self.species_name.strip():
+            from apps.fauna.utils import normalize_common_name
+            self.species_name = normalize_common_name(self.species_name)
+        
         print(f"DEBUG: Saving CensusObservation - Species: {self.species_name if self.species_name else 'Unknown'}, Count: {self.count}")
         super().save(*args, **kwargs)
         # ✅ FIX: Signal handler @receiver(post_save, sender=CensusObservation) calls update_totals()

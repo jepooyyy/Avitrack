@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static format_filters humanize %}
 
 {% block title %}Species Breakdown - {{ site.name }} - AVITRACK{% endblock %}
 
@@ -35,7 +35,7 @@
             <div class="card border-0 shadow-sm bg-dark text-white">
                 <div class="card-body text-center">
                     <small class="opacity-75">Total Birds Observed</small>
-                    <h2 class="mb-0 mt-2">{{ total_birds|default:"0" }}</h2>
+                    <h2 class="mb-0 mt-2">{{ total_birds|default:0|intcomma_thousands }}</h2>
                 </div>
             </div>
         </div>
@@ -71,37 +71,17 @@
                         {% for species in species_totals %}
                         <tr>
                             <td>
-                                <strong>{{ species.species__name|default:"Unknown Species" }}</strong>
+                                <strong>{{ species.species__name|default:"Unknown Species"|titlecase }}</strong>
                             </td>
                             <td class="fst-italic text-muted">
                                 {{ species.species__scientific_name|default:"------" }}
                             </td>
                             <td class="text-center">
-                                {% if species.species__iucn_status == 'CR' %}
-                                <span class="badge bg-danger">
-                                    Critically Endangered
-                                </span>
-                                {% elif species.species__iucn_status == 'EN' %}
-                                <span class="badge bg-info">
-                                    Endangered
-                                </span>
-                                {% elif species.species__iucn_status == 'VU' %}
-                                <span class="badge bg-info">
-                                    Vulnerable
-                                </span>
-                                {% elif species.species__iucn_status == 'NT' %}
-                                <span class="badge bg-primary">
-                                    Near Threatened
-                                </span>
-                                {% else %}
-                                <span class="badge bg-success">
-                                    Least Concern
-                                </span>
-                                {% endif %}
+                                <span class="badge {{ species.species__iucn_status|iucn_badge_class }}">{{ species.species__iucn_status|iucn_label }}</span>
                             </td>
                             <td class="text-end">
                                 <h5 class="mb-0 text-primary">
-                                    {{ species.total_count|default:"0" }}
+                                    {{ species.total_count|default:0|intcomma_thousands }}
                                 </h5>
                             </td>
                             <td class="text-end text-muted">
