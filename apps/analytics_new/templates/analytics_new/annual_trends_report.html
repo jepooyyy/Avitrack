@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static format_filters %}
 
 {% block title %}Annual Trends & Report Charts - AVITRACK{% endblock %}
 
@@ -683,11 +683,7 @@
             "{{ year }}"{% if not forloop.last %},{% endif %}
             {% endfor %}
         ],
-        "data": [
-            {% for year_data in yearly_data %}
-            {{ year_data.total_birds|default:"0" }}{% if not forloop.last %},{% endif %}
-            {% endfor %}
-        ]
+        "data": {{ chart_annual_trends_data|safe }}
     },
     "top3Abundance": {
         "labels": [
@@ -707,13 +703,13 @@
     },
     "diversity": {
         "labels": [
-            {% for diversity in diversity_by_year %}
-            "{{ diversity.year }}"{% if not forloop.last %},{% endif %}
+            {% for d in diversity_chart_data %}
+            "{{ d.year }}"{% if not forloop.last %},{% endif %}
             {% endfor %}
         ],
         "data": [
-            {% for diversity in diversity_by_year %}
-            {{ diversity.unique_species|default:"0" }}{% if not forloop.last %},{% endif %}
+            {% for d in diversity_chart_data %}
+            {{ d.count|default:"0" }}{% if not forloop.last %},{% endif %}
             {% endfor %}
         ]
     }
@@ -756,6 +752,60 @@
         </div>
     </div>
 
+    <!-- Filters (same as Species Analytics) -->
+    <div class="card border-0 shadow-sm mb-4 no-print">
+        <div class="card-header bg-white border-bottom">
+            <h5 class="mb-0"><i class="fas fa-filter me-2"></i>Filters</h5>
+        </div>
+        <div class="card-body">
+            <form method="get" class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">Start Date</label>
+                    <input type="date" name="start_date" class="form-control" value="{{ filters.start_date }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">End Date</label>
+                    <input type="date" name="end_date" class="form-control" value="{{ filters.end_date }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">Site</label>
+                    <select name="site" class="form-select">
+                        <option value="">All Sites</option>
+                        {% for site in site_choices %}
+                        <option value="{{ site.id }}" {% if filters.site == site.id|stringformat:"s" %}selected{% endif %}>{{ site.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">Species</label>
+                    <select name="species" class="form-select">
+                        <option value="">All Species</option>
+                        {% for species in species_choices %}
+                        <option value="{{ species.id }}" {% if filters.species == species.id|stringformat:"s" %}selected{% endif %}>{{ species.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">Family</label>
+                    <select name="family" class="form-select">
+                        <option value="">All Families</option>
+                        {% for family in family_choices %}
+                        <option value="{{ family.id }}" {% if filters.family == family.id|stringformat:"s" %}selected{% endif %}>{{ family.display_name|default:family.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 d-flex flex-column flex-md-row gap-2 mt-2">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-search me-2"></i>Apply Filters
+                    </button>
+                    <a href="{% url 'analytics_new:annual_trends_report' %}" class="btn btn-outline-secondary">
+                        <i class="fas fa-undo me-2"></i>Reset Filters
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Summary Statistics Text -->
     <div class="row mb-4">
         <div class="col-12">
@@ -763,21 +813,21 @@
                 <h5 class="mb-3 text-muted">Summary Statistics</h5>
                 <div class="row">
                     <div class="col-md-3 mb-2">
-                        <strong>{{ total_birds_all_time|default:"0"|floatformat:0 }}</strong> Total Birds Recorded
+                        <strong>{{ total_birds_all_time|default:0|intcomma_thousands }}</strong> Total Birds Recorded
                         <br><small class="text-muted">All-time census data</small>
                     </div>
                     <div class="col-md-3 mb-2">
-                        <strong>{{ total_species|default:"0" }}</strong> Total Species
+                        <strong>{{ total_species|default:0|intcomma_thousands }}</strong> Total Species
                         <br><small class="text-muted">Unique species observed</small>
                     </div>
                     <div class="col-md-3 mb-2">
-                        <strong>{{ total_census_records|default:"0" }}</strong> Census Records
+                        <strong>{{ total_census_records|default:0|intcomma_thousands }}</strong> Census Records
                         <br><small class="text-muted">Completed surveys</small>
                     </div>
                     <div class="col-md-3 mb-2">
                         <strong>{{ latest_year|default:"N/A" }}</strong> Latest Year
                         {% if latest_year_data %}
-                        <br><small class="text-muted">{{ latest_year_data.total_birds|floatformat:0 }} birds, {{ latest_year_data.species_count }} species</small>
+                        <br><small class="text-muted">{{ latest_year_data.total_birds|default:0|intcomma_thousands }} birds, {{ latest_year_data.species_count }} species</small>
                         {% endif %}
                     </div>
                 </div>
@@ -815,7 +865,7 @@
                                     <td><strong>#{{ forloop.counter }}</strong></td>
                                     <td>
                                         <div style="max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{ species.species__name|default:'Unknown' }}">
-                                            {{ species.species__name|default:"Unknown" }}
+                                            {{ species.species__name|default:"Unknown"|titlecase }}
                                         </div>
                                     </td>
                                     <td class="fst-italic text-muted">
@@ -824,19 +874,9 @@
                                         </div>
                                     </td>
                                     <td class="text-center">
-                                        {% if species.species__iucn_status == 'CR' %}
-                                        <span class="badge bg-danger">CR</span>
-                                        {% elif species.species__iucn_status == 'EN' %}
-                                        <span class="badge bg-info">EN</span>
-                                        {% elif species.species__iucn_status == 'VU' %}
-                                        <span class="badge bg-info">VU</span>
-                                        {% elif species.species__iucn_status == 'NT' %}
-                                        <span class="badge bg-primary">NT</span>
-                                        {% else %}
-                                        <span class="badge bg-success">LC</span>
-                                        {% endif %}
+                                        <span class="badge {{ species.species__iucn_status|iucn_badge_class }}">{{ species.species__iucn_status|iucn_label }}</span>
                                     </td>
-                                    <td class="text-end"><strong class="text-primary">{{ species.total_count|default:"0" }}</strong></td>
+                                    <td class="text-end"><strong class="text-primary">{{ species.total_count|default:0|intcomma_thousands }}</strong></td>
                                 </tr>
                                 {% endfor %}
                             </tbody>
@@ -917,17 +957,13 @@
                      {% for species in endangered_species %}
                      <div class="col-md-4 mb-3">
                          <div class="threat-species-card">
-                             <h6>{{ species.species__name|default:"Unknown" }}</h6>
+                             <h6>{{ species.species__name|default:"Unknown"|titlecase }}</h6>
                              <div class="d-flex justify-content-between align-items-center">
-                                 <span class="iucn-badge bg-{% if species.species__iucn_status == 'CR' %}danger{% elif species.species__iucn_status == 'EN' %}warning{% else %}info{% endif %} text-white">
-                                     {% if species.species__iucn_status == 'CR' %}CRITICALLY ENDANGERED
-                                     {% elif species.species__iucn_status == 'EN' %}ENDANGERED
-                                     {% else %}VULNERABLE{% endif %}
-                                 </span>
+                                 <span class="iucn-badge badge {{ species.species__iucn_status|iucn_badge_class }}">{{ species.species__iucn_status|iucn_label }}</span>
                              </div>
                              <div class="mt-2">
                                  <i class="fas fa-dove me-1 text-muted"></i>
-                                 <strong style="color: #0d6efd; font-size: 1.1rem;">{{ species.total_count|floatformat:0 }}</strong>
+                                 <strong style="color: #0d6efd; font-size: 1.1rem;">{{ species.total_count|default:0|intcomma_thousands }}</strong>
                                  <span class="text-muted small">individuals observed</span>
                              </div>
                          </div>
@@ -1045,9 +1081,9 @@
                                 {% for year_data in yearly_data %}
                                 <tr>
                                     <td><strong>{{ year_data.year }}</strong></td>
-                                    <td class="text-end text-primary"><strong>{{ year_data.total_birds|default:"0" }}</strong></td>
-                                    <td class="text-end">{{ year_data.species_count|default:"0" }}</td>
-                                    <td class="text-end">{{ year_data.census_count|default:"0" }}</td>
+                                    <td class="text-end text-primary"><strong>{{ year_data.total_birds|default:0|intcomma_thousands }}</strong></td>
+                                    <td class="text-end">{{ year_data.species_count|default:0|intcomma_thousands }}</td>
+                                    <td class="text-end">{{ year_data.census_count|default:0|intcomma_thousands }}</td>
                                     <td class="text-end">
                                         {{ year_data.avg_birds_per_census|floatformat:1 }}
                                     </td>
