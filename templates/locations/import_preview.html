@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static format_filters %}
 
 {% block title %}Import Preview - Census Data{% endblock %}
 
@@ -43,8 +43,11 @@
                         </div>
                         <div class="col-md-3">
                             <div class="text-center">
-                                <h3 class="text-success mb-0">{{ preview_data.species|length }}</h3>
-                                <small class="text-dark">Total Species Found</small>
+                                <h3 class="text-success mb-0">{{ preview_data.unique_species_count|default:preview_data.species|length }}</h3>
+                                <small class="text-dark">Unique species</small>
+                                {% if preview_data.species_row_count and preview_data.species_row_count != preview_data.unique_species_count %}
+                                <br><small class="text-muted">({{ preview_data.species_row_count }} data rows)</small>
+                                {% endif %}
                             </div>
                         </div>
                         <div class="col-md-3">
@@ -55,7 +58,7 @@
                         </div>
                         <div class="col-md-3">
                             <div class="text-center">
-                                <h3 class="text-warning mb-0">{{ preview_data.total_birds|floatformat:0 }}</h3>
+                                <h3 class="text-warning mb-0">{{ preview_data.total_birds|default:0|intcomma_thousands }}</h3>
                                 <small class="text-dark">Total Birds (Sum of Monthly Totals)</small>
                             </div>
                         </div>
@@ -80,7 +83,7 @@
                         {% if total > 0 %}
                         <div class="col-md-3 col-sm-4 col-6 mb-3">
                             <div class="text-center p-3 bg-light rounded">
-                                <h4 class="text-success mb-1">{{ total|floatformat:0 }}</h4>
+                                <h4 class="text-success mb-1">{{ total|default:0|intcomma_thousands }}</h4>
                                 <small class="text-dark">{{ month|title }}</small>
                             </div>
                         </div>
@@ -88,7 +91,7 @@
                         {% endfor %}
                     </div>
                     <div class="mt-3 text-center">
-                        <strong class="text-success">Year Total: {{ preview_data.total_birds|floatformat:0 }} birds</strong>
+                        <strong class="text-success">Year Total: {{ preview_data.total_birds|default:0|intcomma_thousands }} birds</strong>
                     </div>
                 </div>
             </div>
@@ -166,6 +169,7 @@
                                     <th style="width: 100px;">Site</th>
                                     <th style="width: 150px;">Family</th>
                                     <th style="width: 200px;">Species Name</th>
+                                    <th style="width: 140px;">Scientific Name</th>
                                     <th style="width: 60px;" class="text-center">Jan</th>
                                     <th style="width: 60px;" class="text-center">Feb</th>
                                     <th style="width: 60px;" class="text-center">Mar</th>
@@ -191,7 +195,14 @@
                                         {% if row.is_family_heading %}
                                             <em class="text-muted">[Family Heading]</em>
                                         {% else %}
-                                            <small>{{ row.species_name|truncatechars:30 }}</small>
+                                            <small>{{ row.species_name|titlecase|truncatechars:30 }}</small>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if row.scientific_name %}
+                                            <small class="fst-italic text-muted">{{ row.scientific_name|truncatechars:25 }}</small>
+                                        {% else %}
+                                            <small class="text-muted">—</small>
                                         {% endif %}
                                     </td>
                                     <td class="text-center">
@@ -291,7 +302,7 @@
             <div class="card">
                 <div class="card-header">
                     <h5 class="mb-0">
-                        <i class="fas fa-feather-alt text-success me-2"></i>Species Detection Summary ({{ preview_data.species|length }})
+                        <i class="fas fa-feather-alt text-success me-2"></i>Species Detection Summary ({{ preview_data.unique_species_count|default:preview_data.species|length }} unique species{% if preview_data.species_row_count and preview_data.species_row_count != preview_data.unique_species_count %} from {{ preview_data.species_row_count }} rows{% endif %})
                     </h5>
                 </div>
                 <div class="card-body">
@@ -303,6 +314,7 @@
                                     <th>Site</th>
                                     <th>Family</th>
                                     <th>Species Name</th>
+                                    <th>Scientific Name</th>
                                     <th class="text-center">Jan</th>
                                     <th class="text-center">Feb</th>
                                     <th class="text-center">Mar</th>
@@ -324,7 +336,8 @@
                                     <tr>
                                         <td><small>{{ row.site }}</small></td>
                                         <td><small class="text-muted">{{ row.family|default:"-" }}</small></td>
-                                        <td><strong><small>{{ row.species_name }}</small></strong></td>
+                                        <td><strong><small>{{ row.species_name|titlecase }}</small></strong></td>
+                                        <td><small class="fst-italic text-muted">{% if row.scientific_name %}{{ row.scientific_name }}{% else %}—{% endif %}</small></td>
                                         <td class="text-center"><small>{{ row.monthly_counts.January|default:"-" }}</small></td>
                                         <td class="text-center"><small>{{ row.monthly_counts.February|default:"-" }}</small></td>
                                         <td class="text-center"><small>{{ row.monthly_counts.March|default:"-" }}</small></td>
@@ -540,13 +553,11 @@
                                         </label>
                                         <select class="form-select border-2" id="import_year" name="import_year" required style="color: #000000 !important; background-color: #ffffff !important;">
                                             <option value="">Select the year for this data</option>
-                                            <option value="2021" selected>2021</option>
-                                            <option value="2022">2022</option>
-                                            <option value="2023">2023</option>
-                                            <option value="2024">2024</option>
-                                            <option value="2025">2025</option>
+                                            {% for y in import_year_choices %}
+                                            <option value="{{ y }}" {% if y == default_import_year %}selected{% endif %}>{{ y }}</option>
+                                            {% endfor %}
                                         </select>
-                                        <div class="form-text import-helper-visible">Select the year this census data was collected.</div>
+                                        <div class="form-text import-helper-visible">Select the year this census data was collected (2021–present).</div>
                                     </div>
                                 </div>
                                 

@@ -11,6 +11,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, redirect
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from django.db.models import Sum, Count, Q
 from django.core.paginator import Paginator
@@ -158,16 +159,23 @@ def import_preview(request):
     
     # Check which sites already exist
     from apps.locations.models import Site
+    from datetime import date
     existing_sites = Site.objects.filter(name__in=preview_data.get('sites', [])).values_list('name', flat=True)
-    
+    # Data year options: 2021 through current year (2021–present)
+    current_year = date.today().year
+    import_year_choices = list(range(2021, current_year + 1))
+    default_import_year = current_year if current_year >= 2021 else 2021
+
     context = {
         'preview_data': preview_data,
         'filename': filename,
         'has_errors': len(preview_data.get('errors', [])) > 0,
         'has_warnings': len(preview_data.get('warnings', [])) > 0,
         'existing_sites': existing_sites,
+        'import_year_choices': import_year_choices,
+        'default_import_year': default_import_year,
     }
-    
+
     return render(request, 'locations/import_preview.html', context)
 
 
@@ -249,6 +257,10 @@ def confirm_import(request):
         request.session['import_ai_matches'] = results.get('ai_matches', 0)
         request.session['import_created_species'] = results.get('created_species', 0)
         request.session['import_matched_species'] = results.get('matched_species', 0)
+        # Store created census IDs for optional revert (only newly created census records)
+        request.session['import_created_census_ids'] = [
+            str(pk) for pk in results.get('created_census_ids', [])
+        ]
         
         # Clear preview data
         request.session.pop('import_preview', None)
@@ -272,6 +284,16 @@ def import_results(request):
     ai_matches = request.session.pop('import_ai_matches', 0)
     created_species = request.session.pop('import_created_species', 0)
     matched_species = request.session.pop('import_matched_species', 0)
+    # Keep import_created_census_ids in session for revert (read but don't pop)
+    created_census_ids = request.session.get('import_created_census_ids', [])
+    can_revert = len(created_census_ids) > 0
+    revert_census_count = len(created_census_ids)
+    revert_url = None
+    if can_revert:
+        try:
+            revert_url = reverse("locations:revert_import")
+        except Exception:
+            pass
 
     context = {
         'errors': errors,
@@ -280,9 +302,36 @@ def import_results(request):
         'ai_matches': ai_matches,
         'created_species': created_species,
         'matched_species': matched_species,
+        'can_revert': can_revert and revert_url,
+        'revert_census_count': revert_census_count,
+        'revert_url': revert_url,
     }
 
     return render(request, 'locations/import_results.html', context)
+
+
+@login_required
+@require_http_methods(["POST"])
+def revert_import(request):
+    """
+    Revert the last import by deleting the census records (and their observations)
+    that were created in that import. Only census records created in the session
+    are removed; existing censuses that received new observations are not modified.
+    """
+    created_census_ids = request.session.get('import_created_census_ids', [])
+    if not created_census_ids:
+        messages.info(request, "No import to revert, or revert was already used.")
+        return redirect('locations:import_export_hub')
+    try:
+        deleted_count, _ = Census.objects.filter(id__in=created_census_ids).delete()
+        request.session.pop('import_created_census_ids', None)
+        messages.success(
+            request,
+            f"Import reverted: {deleted_count} census record(s) and their observations were removed."
+        )
+    except Exception as e:
+        messages.error(request, f"Revert failed: {str(e)}")
+    return redirect('locations:import_results')
 
 
 @login_required

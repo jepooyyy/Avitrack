@@ -9,10 +9,16 @@ from decimal import Decimal
 from io import BytesIO
 from typing import Dict, List, Tuple
 
-from django.db import transaction
+from django.db import transaction, IntegrityError
 from django.db.models import Q
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill, Alignment
+
+try:
+    from openpyxl.cell.rich_text import CellRichText, TextBlock
+except ImportError:
+    CellRichText = None  # type: ignore
+    TextBlock = None  # type: ignore
 
 from apps.fauna.models import Species, BirdFamily
 from apps.fauna.services import SpeciesMatcher
@@ -28,53 +34,100 @@ class ExcelImportError(Exception):
 
 def extract_species_info(species_string: str) -> Dict[str, str]:
     """
-    Very simple species parser for Excel import.
-
-    IMPORTANT:
-    - We do NOT try to split the cell into common vs scientific name.
-    - Whatever is in the Excel species cell becomes the species name 1:1.
-    - Scientific name is left empty here and can be added/edited manually later.
-
-    This avoids wrong splits like:
-        \"Pacific Reef Egret\" -> \"Pacific\" + \"Reef Egret\" (NOT desired).
-
-    Args:
-        species_string: Raw species string from Excel
-
-    Returns:
-        Dict with:
-        - 'common_name': full cell content (trimmed)
-        - 'scientific_name': '' (no automatic guess)
+    Parse species string: optional parenthetical content treated as scientific name.
+    - "COMMON NAME ( --- )" or "COMMON NAME ( Genus species )" -> common_name + scientific_name from ( ... ).
+    - No parentheses -> full string as common_name, scientific_name ''.
     """
     if not species_string:
         return {"common_name": "", "scientific_name": ""}
 
-    # Preserve what the Excel file provides (trim whitespace only).
-    common_name = " ".join(str(species_string).split())
+    raw = " ".join(str(species_string).split())
+    # Single parenthetical (e.g. "COMMON NAME ( --- )" or "Name (Genus species)")
+    match = re.search(r"^(.+?)\s*\(([^)]*)\)\s*$", raw)
+    if match:
+        common_name = match.group(1).strip()
+        scientific_name = match.group(2).strip()
+        # If content inside parens is empty or only dashes/spaces, still use it (e.g. "---" placeholder)
+        if not common_name:
+            common_name = raw  # fallback: use full string as common
+            scientific_name = ""
+        return {"common_name": common_name, "scientific_name": scientific_name}
+    return {"common_name": raw, "scientific_name": ""}
 
-    return {
-        "common_name": common_name,
-        "scientific_name": "",
-    }
+
+def extract_species_info_from_cell(cell) -> Dict[str, str]:
+    """
+    Parse species from an Excel cell, using italic formatting to separate common vs scientific name.
+    - Non-italic (or plain string) -> common name.
+    - Italic text -> scientific name (stored in scientific_name; keep common and scientific paired).
+    - If the cell has no italic text, scientific_name is left blank.
+    """
+    if cell is None:
+        return {"common_name": "", "scientific_name": ""}
+    val = getattr(cell, "value", None)
+    if val is None:
+        return {"common_name": "", "scientific_name": ""}
+    # Rich text: split by italic
+    if CellRichText is not None and TextBlock is not None and isinstance(val, CellRichText):
+        common_parts = []
+        scientific_parts = []
+        for item in val:
+            if isinstance(item, TextBlock):
+                font = getattr(item, "font", None)
+                is_italic = font is not None and getattr(font, "i", False)
+                text = (getattr(item, "text", None) or "").strip()
+                if not text:
+                    continue
+                if is_italic:
+                    scientific_parts.append(text)
+                else:
+                    common_parts.append(text)
+            else:
+                # Plain string in rich text
+                text = (str(item) if item is not None else "").strip()
+                if text:
+                    common_parts.append(text)
+        common_name = " ".join(common_parts).strip()
+        scientific_name = " ".join(scientific_parts).strip()
+        # If no italic but we have one block (e.g. "Name ( --- )"), parse parentheses
+        if not scientific_name and common_name:
+            parsed = extract_species_info(common_name)
+            if parsed.get("scientific_name"):
+                return parsed
+        return {"common_name": common_name, "scientific_name": scientific_name}
+    # Plain string cell (no formatting) — also parses "( ... )" as scientific name
+    return extract_species_info(str(val))
 
 
-def find_or_create_species(species_string: str, family_name: str, row_num: int, results: Dict) -> Species:
+def find_or_create_species(species_string: str, family_name: str, row_num: int, results: Dict, scientific_name_override: str = None) -> Species:
     """
     Find existing species or create new one using intelligent matching.
     
     Args:
-        species_string: Raw species string from Excel
+        species_string: Raw species string from Excel (or common name if scientific_name_override is set)
         family_name: Detected family name
         row_num: Row number for error reporting
         results: Results dict to update with info/errors
+        scientific_name_override: If provided (e.g. from italic text in Excel), use as scientific_name.
         
     Returns:
         Species object (existing or newly created)
     """
-    # Extract common and scientific names
-    species_info = extract_species_info(species_string)
-    common_name = species_info['common_name']
-    scientific_name = species_info['scientific_name']
+    # Use override from italic parsing when provided; otherwise parse from string
+    if scientific_name_override is not None and scientific_name_override.strip():
+        common_name = (species_string or "").strip()
+        scientific_name = scientific_name_override.strip()
+        # If cell had only italic text, common_name may be empty; use scientific as display name
+        if not common_name:
+            common_name = scientific_name
+    else:
+        species_info = extract_species_info(species_string)
+        common_name = species_info['common_name']
+        scientific_name = species_info['scientific_name']
+    
+    # Require at least a common name to find or create
+    if not common_name:
+        raise ValueError("Species common name cannot be empty")
     
     # Try exact matching first
     query = Q(name__iexact=common_name) | Q(scientific_name__iexact=common_name) | Q(name__iexact=species_string.strip())
@@ -185,6 +238,20 @@ def find_or_create_species(species_string: str, family_name: str, row_num: int, 
                 f"Row {row_num}: Linked family '{family_name.strip()}' to existing species '{species.name}'"
             )
     
+    # If we have scientific name from import (e.g. italic in Excel) and existing species has none, fill it
+    if species and scientific_name and (not species.scientific_name or not species.scientific_name.strip()):
+        try:
+            species.scientific_name = scientific_name.strip()
+            species.save(update_fields=['scientific_name'])
+            results['info_messages'].append(
+                f"Row {row_num}: Set scientific name for '{species.name}' to '{scientific_name.strip()}'"
+            )
+        except IntegrityError:
+            # Another species already has this scientific_name (unique constraint)
+            results['info_messages'].append(
+                f"Row {row_num}: Could not set scientific name '{scientific_name.strip()}' for '{species.name}' (already used by another species)"
+            )
+    
     # If still not found, create new species
     if not species:
         # Get or create family
@@ -193,11 +260,11 @@ def find_or_create_species(species_string: str, family_name: str, row_num: int, 
         # Get IUCN status
         iucn_status = get_iucn_status(common_name) or 'LC'  # Default to Least Concern
         
-        # Create species (scientific_name left blank on import; user can add later)
+        # Create species (scientific_name from italic text when available, else blank)
         try:
             species = Species.objects.create(
                 name=common_name,
-                scientific_name=None,  # blank until user sets it; no duplicate of species name
+                scientific_name=scientific_name.strip() or None,
                 family=bird_family,
                 iucn_status=iucn_status,
                 is_archived=False
@@ -505,9 +572,9 @@ class CensusExcelHandler:
             # First, detect the Excel file structure
             structure = CensusExcelHandler.detect_excel_structure(file)
             
-            # Reset file pointer
+            # Reset file pointer; load with rich_text=True to detect italic (scientific name) in species cells
             file.seek(0)
-            wb = load_workbook(file, data_only=True)
+            wb = load_workbook(file, data_only=True, rich_text=True)
             ws = wb.active
             
             # Preview data
@@ -531,20 +598,27 @@ class CensusExcelHandler:
                 # Note: file object will be handled separately
             }
             
-            # Process rows using detected structure
+            # Process rows using detected structure (values_only=False so we can read italic from species cell)
             data_start_row = structure['data_start_row'] or 8
-            for row_num, row in enumerate(ws.iter_rows(min_row=data_start_row, values_only=True), start=data_start_row):
-                if not any(row):  # Skip empty rows
+            for row_num, row in enumerate(ws.iter_rows(min_row=data_start_row, values_only=False), start=data_start_row):
+                row_values = [c.value for c in row]
+                if not any(row_values):  # Skip empty rows
                     continue
                 
                 # Extract data based on detected structure
                 species_col = structure['columns'].get('species', 'A')
                 species_col_idx = ord(species_col) - 65
                 
-                # Get species name
-                species_name = ''
-                if species_col_idx < len(row) and row[species_col_idx]:
-                    species_name = str(row[species_col_idx]).strip()
+                # Get species name: use italic-aware parser (italic = scientific, non-italic = common)
+                species_cell = row[species_col_idx] if species_col_idx < len(row) else None
+                species_info = extract_species_info_from_cell(species_cell)
+                common_name = (species_info.get('common_name') or '').strip()
+                scientific_name = (species_info.get('scientific_name') or '').strip()
+                # Fallback: full cell text if parser returned no common name (e.g. plain string cell)
+                if not common_name and species_col_idx < len(row_values):
+                    raw = row_values[species_col_idx]
+                    common_name = " ".join(str(raw).split()) if raw is not None else ""
+                species_name = common_name
                 
                 # Skip header/total rows
                 if not species_name or species_name.upper() in ['SPECIES', 'TOTAL', 'SPECIES NAME']:
@@ -564,7 +638,7 @@ class CensusExcelHandler:
                 if structure['has_site_column'] and 'site' in structure['columns']:
                     site_col = structure['columns']['site']
                     site_col_idx = ord(site_col) - 65
-                    site_name = str(row[site_col_idx]).strip() if site_col_idx < len(row) and row[site_col_idx] else ''
+                    site_name = str(row_values[site_col_idx]).strip() if site_col_idx < len(row_values) and row_values[site_col_idx] else ''
                 else:
                     site_name = structure['site_name'] or 'DEFAULT_SITE'
                 
@@ -573,7 +647,7 @@ class CensusExcelHandler:
                 if structure['has_family_column'] and 'family' in structure['columns']:
                     family_col = structure['columns']['family']
                     family_col_idx = ord(family_col) - 65
-                    family_name = str(row[family_col_idx]).strip() if family_col_idx < len(row) and row[family_col_idx] else ''
+                    family_name = str(row_values[family_col_idx]).strip() if family_col_idx < len(row_values) and row_values[family_col_idx] else ''
                 
                 # If no family column, determine family from species name
                 if not family_name:
@@ -595,7 +669,8 @@ class CensusExcelHandler:
                 row_data = {
                     'site': site_name,
                     'family': family_name,
-                    'species_name': species_name
+                    'species_name': species_name,
+                    'scientific_name': scientific_name or None,
                 }
                 
                 # Add monthly counts
@@ -608,8 +683,8 @@ class CensusExcelHandler:
                 for month_num, month_col in structure['month_columns'].items():
                     month_field = month_names.get(month_num, f'month_{month_num}')
                     month_col_idx = ord(month_col) - 65
-                    if month_col_idx < len(row):
-                        count_value = row[month_col_idx]
+                    if month_col_idx < len(row_values):
+                        count_value = row_values[month_col_idx]
                         if count_value is not None:
                             try:
                                 count = int(count_value)
@@ -626,8 +701,8 @@ class CensusExcelHandler:
                 if 'year_total_column' in structure and structure['year_total_column']:
                     year_total_col = structure['year_total_column']
                     year_total_col_idx = ord(year_total_col) - 65
-                    if year_total_col_idx < len(row):
-                        year_total_value = row[year_total_col_idx]
+                    if year_total_col_idx < len(row_values):
+                        year_total_value = row_values[year_total_col_idx]
                         if year_total_value is not None:
                             try:
                                 year_total = int(year_total_value)
@@ -664,6 +739,7 @@ class CensusExcelHandler:
                     'site': clean_value(row_data.get('site')),
                     'family': clean_value(row_data.get('family')),
                     'species_name': clean_value(row_data.get('species_name')),
+                    'scientific_name': clean_value(row_data.get('scientific_name')),
                     'year_total': clean_value(row_data.get('year_total')),
                     'monthly_counts': {
                         'January': clean_value(row_data.get('january')),
@@ -780,6 +856,9 @@ class CensusExcelHandler:
             
             # Calculate total birds from monthly totals (sum of all monthly totals)
             preview_data['total_birds'] = sum(preview_data['monthly_totals'].values())
+            # Count species data rows (rows with a species name) vs unique species (same name in multiple rows = 1 species)
+            preview_data['species_row_count'] = sum(1 for r in preview_data['preview_rows'] if r.get('species_name'))
+            preview_data['unique_species_count'] = len(preview_data['species'])
             
             return preview_data
             
@@ -894,9 +973,9 @@ class CensusExcelHandler:
             # First, detect the Excel file structure
             structure = CensusExcelHandler.detect_excel_structure(file)
             
-            # Reset file pointer
+            # Reset file pointer; load with rich_text=True to detect italic (scientific name) in species cells
             file.seek(0)
-            wb = load_workbook(file, data_only=True)
+            wb = load_workbook(file, data_only=True, rich_text=True)
             ws = wb.active
             
             results = {
@@ -910,6 +989,7 @@ class CensusExcelHandler:
                 'created_species': 0,
                 'matched_species': 0,  # Matched to existing (not newly created)
                 'ai_matches': 0,
+                'created_census_ids': [],  # For revert-import: IDs of census records created
             }
             
             # Group observations by (site, month, year) to create census records
@@ -925,14 +1005,11 @@ class CensusExcelHandler:
             results['info_messages'].append(f"Detected months: {available_months}")
             results['info_messages'].append(f"Importing months: {months_to_import}")
 
-            # Read data rows starting from detected data start row
+            # Read data rows (values_only=False so we can read italic from species cell)
             data_start_row = structure['data_start_row'] or 8
-            for row_num, row in enumerate(ws.iter_rows(min_row=data_start_row, values_only=True), start=data_start_row):
-                if not any(row):  # Skip empty rows
-                    continue
-
-                # Skip empty rows before counting
-                if not any(row):
+            for row_num, row in enumerate(ws.iter_rows(min_row=data_start_row, values_only=False), start=data_start_row):
+                row_values = [c.value for c in row]
+                if not any(row_values):  # Skip empty rows
                     continue
                 
                 results['total_rows'] += 1
@@ -941,10 +1018,15 @@ class CensusExcelHandler:
                 species_col = structure['columns'].get('species', 'A')
                 species_col_idx = ord(species_col) - 65
                 
-                # Get species name
-                species_name = ''
-                if species_col_idx < len(row) and row[species_col_idx]:
-                    species_name = str(row[species_col_idx]).strip()
+                # Get species: italic-aware (italic = scientific, non-italic = common)
+                species_cell = row[species_col_idx] if species_col_idx < len(row) else None
+                species_info = extract_species_info_from_cell(species_cell)
+                common_name = (species_info.get('common_name') or '').strip()
+                scientific_name = (species_info.get('scientific_name') or '').strip()
+                if not common_name and species_col_idx < len(row_values):
+                    raw = row_values[species_col_idx]
+                    common_name = " ".join(str(raw).split()) if raw is not None else ""
+                species_name = common_name
                 
                 # Skip header/total rows (don't count as skipped)
                 if not species_name or species_name.upper() in ['SPECIES', 'TOTAL', 'SPECIES NAME']:
@@ -952,7 +1034,6 @@ class CensusExcelHandler:
                     continue
                 
                 # Skip only known full section-header rows (do not skip single-word names that could be species)
-                # e.g. "Rails", "Gulls", "Tern" are valid species names and must not be skipped
                 family_headings = [
                     'HERONS AND EGRETS', 'SHOREBIRDS-WADERS', 'RAILS, GALLINULES & COOTS',
                     'GULLS, TERNS & SKIMMERRS', 'ADDITIONAL SPECIES',
@@ -967,7 +1048,7 @@ class CensusExcelHandler:
                 if structure['has_site_column'] and 'site' in structure['columns']:
                     site_col = structure['columns']['site']
                     site_col_idx = ord(site_col) - 65
-                    site_name = str(row[site_col_idx]).strip() if site_col_idx < len(row) and row[site_col_idx] else ''
+                    site_name = str(row_values[site_col_idx]).strip() if site_col_idx < len(row_values) and row_values[site_col_idx] else ''
                 else:
                     site_name = target_site or structure['site_name'] or 'DEFAULT_SITE'
                 
@@ -976,7 +1057,7 @@ class CensusExcelHandler:
                 if structure['has_family_column'] and 'family' in structure['columns']:
                     family_col = structure['columns']['family']
                     family_col_idx = ord(family_col) - 65
-                    family_name = str(row[family_col_idx]).strip() if family_col_idx < len(row) and row[family_col_idx] else ''
+                    family_name = str(row_values[family_col_idx]).strip() if family_col_idx < len(row_values) and row_values[family_col_idx] else ''
                 
                 # If no family column, determine family from species name
                 if not family_name:
@@ -1010,9 +1091,15 @@ class CensusExcelHandler:
                     results['successful'] += 1  # TOTAL rows are valid but don't create observations
                     continue
                 
-                # Find or create species using intelligent matching
+                # Find or create species (common name + optional scientific from italic)
                 try:
-                    species = find_or_create_species(species_name, family_name, row_num, results)
+                    species = find_or_create_species(
+                        common_name or species_name,
+                        family_name,
+                        row_num,
+                        results,
+                        scientific_name_override=scientific_name or None,
+                    )
                 except Exception as e:
                     # If creation failed, skip this row and report so user sees why species is missing
                     results["errors"].append(
@@ -1063,15 +1150,15 @@ class CensusExcelHandler:
                         f"Created new site '{site_name}' automatically"
                     )
 
-                # Process monthly counts for detected months
+                # Process monthly counts for detected months (use row_values: cells are in row, values in row_values)
                 monthly_data = []
                 total_count = 0
                 for month_num in months_to_import:
                     if month_num in structure['month_columns']:
                         month_col = structure['month_columns'][month_num]
                         month_col_idx = ord(month_col) - 65
-                        if month_col_idx < len(row):
-                            count_value = row[month_col_idx]
+                        if month_col_idx < len(row_values):
+                            count_value = row_values[month_col_idx]
                             monthly_data.append((month_num, count_value))
                             
                             # Calculate total count for this species
@@ -1165,6 +1252,7 @@ class CensusExcelHandler:
                     
                     if created:
                         results['created_census'] += 1
+                        results['created_census_ids'].append(census.id)
                     
                     # Add observations (allow multiple species for same census)
                     for obs_data in census_data['observations']:

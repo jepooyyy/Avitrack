@@ -152,9 +152,9 @@ class CensusObservationForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        # Populate species choices from fauna app
+        # Populate species choices from fauna app (exclude archived)
         from apps.fauna.models import Species
-        species_choices = [('', 'Select Species')] + [(species.id, species.name) for species in Species.objects.all()]
+        species_choices = [('', 'Select Species')] + [(species.id, species.name) for species in Species.objects.filter(is_archived=False).order_by('name')]
         self.fields['species'].choices = species_choices
         
         # Populate family choices (optional)

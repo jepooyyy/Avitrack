@@ -14,15 +14,84 @@ from openpyxl import Workbook
 
 from apps.locations.models import Site, CensusYear, CensusMonth, Census, CensusObservation
 from apps.fauna.models import Species
-from apps.locations.utils.excel_handler import CensusExcelHandler, ExcelImportError
-
+from apps.locations.utils.excel_handler import (
+    CensusExcelHandler,
+    ExcelImportError,
+    extract_species_info,
+    extract_species_info_from_cell,
+)
 
 User = get_user_model()
 
 
+class SpeciesCellParsingTestCase(TestCase):
+    """Test italic-aware species parsing from Excel cells (common vs scientific name)."""
+
+    def test_extract_species_info_plain_string(self):
+        """Plain string: full text as common_name, scientific_name empty."""
+        out = extract_species_info("Black-winged Stilt")
+        self.assertEqual(out["common_name"], "Black-winged Stilt")
+        self.assertEqual(out["scientific_name"], "")
+
+    def test_extract_species_info_empty(self):
+        """Empty string returns empty dict values."""
+        out = extract_species_info("")
+        self.assertEqual(out["common_name"], "")
+        self.assertEqual(out["scientific_name"], "")
+
+    def test_extract_species_info_from_cell_none(self):
+        """None cell returns empty common and scientific."""
+        out = extract_species_info_from_cell(None)
+        self.assertEqual(out["common_name"], "")
+        self.assertEqual(out["scientific_name"], "")
+
+    def test_extract_species_info_from_cell_plain_value(self):
+        """Cell with plain string value: same as extract_species_info."""
+        class MockCell:
+            value = "Asian Dowitcher"
+        out = extract_species_info_from_cell(MockCell())
+        self.assertEqual(out["common_name"], "Asian Dowitcher")
+        self.assertEqual(out["scientific_name"], "")
+
+    def test_extract_species_info_from_cell_rich_text_italic(self):
+        """Cell with rich text: italic -> scientific, non-italic -> common."""
+        try:
+            from openpyxl.cell.rich_text import CellRichText, TextBlock
+            from openpyxl.cell.text import InlineFont
+        except ImportError:
+            self.skipTest("openpyxl rich text not available")
+        # Common name (non-italic) + scientific name (italic)
+        rt = CellRichText(
+            "Black-winged Stilt ",
+            TextBlock(InlineFont(i=True), "Himantopus himantopus"),
+        )
+        class MockCell:
+            value = rt
+        out = extract_species_info_from_cell(MockCell())
+        self.assertEqual(out["common_name"].strip(), "Black-winged Stilt")
+        self.assertEqual(out["scientific_name"].strip(), "Himantopus himantopus")
+        # Order preserved: common first, scientific second
+        self.assertIn("Black", out["common_name"])
+        self.assertIn("Himantopus", out["scientific_name"])
+
+    def test_extract_species_info_from_cell_rich_text_common_only(self):
+        """Rich text with no italic: all goes to common_name."""
+        try:
+            from openpyxl.cell.rich_text import CellRichText, TextBlock
+            from openpyxl.cell.text import InlineFont
+        except ImportError:
+            self.skipTest("openpyxl rich text not available")
+        rt = CellRichText("Brahminy Kite")  # no italic
+        class MockCell:
+            value = rt
+        out = extract_species_info_from_cell(MockCell())
+        self.assertEqual(out["common_name"].strip(), "Brahminy Kite")
+        self.assertEqual(out["scientific_name"], "")
+
+
 class ExcelTemplateTestCase(TestCase):
     """Test Excel template generation"""
-    
+
     def test_generate_template(self):
         """Test that template generation creates valid workbook"""
         wb = CensusExcelHandler.generate_template()

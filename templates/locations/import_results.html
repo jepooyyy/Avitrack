@@ -117,7 +117,15 @@
         <a href="{% url 'locations:import_export_hub' %}" class="btn btn-secondary">
             <i class="fas fa-arrow-left me-2"></i>Back to Data Management
         </a>
-        <div>
+        <div class="d-flex gap-2 flex-wrap">
+            {% if can_revert and revert_url %}
+            <form method="post" action="{{ revert_url }}" class="d-inline" onsubmit="return confirm('Revert this import? This will remove {{ revert_census_count }} census record(s) and all their observations. This cannot be undone.');">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-danger">
+                    <i class="fas fa-undo me-2"></i>Revert import
+                </button>
+            </form>
+            {% endif %}
             {% if has_errors %}
             <a href="{% url 'locations:import_census_data' %}" class="btn btn-success">
                 <i class="fas fa-redo me-2"></i>Try Again
